@@ -1,0 +1,4 @@
+# shell 脚本必须 LF——CRLF 会导致 Linux/macOS 下 shebang 解释器失败、\r 混入词法
+hooks/pre-push text eol=lf
+install.sh text eol=lf
+tests/*.sh text eol=lf
