@@ -1,6 +1,6 @@
 ---
 name: author-drift-guard
-description: 在任何会向远端仓库推送提交的 git push 执行前拦截检查——不限 remote 名、不限分支/tag（push origin 任意分支、push 到其他 remote、-u、首次发布、强推、推 tag 均触发，绝非仅 push origin main）：先查 AGENTS.md 是否已有贡献者身份约定；无约定则扫描待推送提交的作者身份（author name/email），发现与当前 git config 身份及「允许身份」名单均不符者，即暂停 push 并询问用户知情与处置方式，将决定以显著标记写入 AGENTS.md 顶部。防止同一设备/项目中前后贡献者不同的提交在不知情下被推到远端。
+description: 在任何会向远端仓库推送提交的 git push 执行前拦截检查——不限 remote 名、不限分支/tag（push origin 任意分支、push 到其他 remote、-u、首次发布、强推、推 tag 均触发，绝非仅 push origin main）：先查 AGENTS.md 是否已有贡献者身份约定；无约定则扫描本次 push 给该远端新引入提交的作者身份（author name/email），发现与当前 git config 身份及「允许身份」名单均不符者、或与本机上次推送身份（reflog update by push 基线）不一致者，即暂停 push 并询问用户知情与处置方式，将决定以显著标记写入 AGENTS.md 顶部。防止同一设备/项目中前后贡献者不同的提交在不知情下被推到远端。
 ---
 
 # 贡献者身份漂移守卫（Author Drift Guard）
@@ -33,28 +33,39 @@ description: 在任何会向远端仓库推送提交的 git push 执行前拦截
 
 ### 2. 扫描待推送提交的作者身份
 
-**范围**：待推送提交（按本次 push 实际涉及的 ref 计算：当前分支用 `git log @{u}..HEAD`，push 其他分支/无 upstream 时用 `git log <远端ref>..<本地ref>`）。
-
-**期望身份**：当前 `git config user.name` 与 `user.email` 拼成的 `name <email>`，外加 AGENTS.md 中每行 `允许身份：<name <email> 或 email>`。
+**范围 = 本次 push 给目标远端新引入的提交**——即不在该远端**任何 ref** 上的提交：
 
 ```bash
-git log @{u}..HEAD --format='%an <%ae>' | sort -u   # 本次 push 涉及的全部作者
-git config user.name; git config user.email         # 期望身份基准
+git log <待推ref顶点...> --not --remotes=<远端> --format='%an <%ae>' | sort -u
 ```
 
-- 全部作者 ∈ {期望身份} ∪ {允许身份} → 未命中，进第 4 步"无漂移"分支。
-- 存在名单外作者（换过 config 的旧身份、他人代提交、bot 身份等）→ 命中，第 3 步。
+- 平台 merge、已推送过的历史天然出范围（经 fetch/push 已存在于远端 ref）——**不要**再用全历史扫描（新 ref 首发除外：全新远端无任何 ref 视图时全部历史均为新引入，这是正确行为）。
+- 本地长期未 fetch 导致 ref 视图陈旧时，远端已有提交可能被算作新引入——降级为一次人为确认即可，方向安全。
+- 只查 author，不查 committer——rebase / cherry-pick / amend 天然改写 committer，查它会大量误报。
 
-注意：**只查 author，不查 committer**——rebase / cherry-pick / amend 天然改写 committer，查它会大量误报。
+**两道独立检查**（同一批新引入作者，统一判定）：
+
+1. **名单检查**（层 A）：作者 ∉ {当前 `git config user.name/user.email`} ∪ {AGENTS.md `允许身份：`} → 名单外身份。
+2. **上次推送身份比对**（层 B）：作者与本机上次 push 的提交作者不一致，且 ∉ {允许身份} → 漂移身份。
+   - 基线来源：`refs/remotes/<远端>/*` 各 ref 的 reflog 中最近一条 `update by push` 条目，其新值（tip 提交）的作者。**注意 reflog 身份行记录的是当时生效的 config，不是提交作者——必须取 tip 提交的作者**。
+   - 意义：config 被无意/有意改动后，「当前 config」基准失效，层 A 静默；层 B 锚定本机推送历史，是唯一能检出 config 漂移的防线。
+   - 无可用基线（首次推送、reflog 过期/被 gc）→ 层 B 本轮不判定，不拦截。
+   - `允许身份` 名单内的身份免层 B 检查——书面 attest 优先于基线；当前 config 身份**不**免检（config 本身可能已漂移）。
+   - 有意变更经确认放行后，本次 push 即产生新基线，后续同身份推送不再拦（自愈）。
+
+- 两道检查均未命中 → 进第 4 步"无漂移"分支；任一命中 → 第 3 步。
 
 ### 3. 拦截并向用户确认
 
 命中且 AGENTS.md 无约定时，**不得执行 push**。向用户呈现：
 
-- 检出几个名单外身份：逐一列出 `name <email>` 及各自提交数
+- 检出几个需确认身份：逐一列出 `name <email>`、各自提交数、命中原因（名单外身份 / 与本机上次推送身份不一致）
+- 层 B 命中时额外呈现本机上次推送身份，供用户比对，并明确询问：**有意变更还是误改 config**
+  - 有意变更 → 放行并留痕（第 4 步记录；建议同时在「允许身份」登记新身份）
+  - 误改 → 改回 `git config`、视情况重作提交后再推
 - 明确询问选项：
   1. **允许任意贡献者推送**（我知晓并同意，这些身份都合理）
-  2. **将检出身份加入「允许身份」名单后推送**（合法协作者 / 自己其他设备的身份）
+  2. **将检出身份加入「允许身份」名单后推送**（合法协作者 / 自己其他设备的身份 / 有意变更的新身份）
   3. **统一改写为当前身份再推**（历史改写，需确认远端是否已含该历史 / 强推风险）
   4. **本次不推**
 - 等用户答复后再行动；用户选 3 时给出或执行统一命令（`git filter-branch --env-filter 'export GIT_AUTHOR_NAME=… GIT_AUTHOR_EMAIL=… GIT_COMMITTER_NAME=… GIT_COMMITTER_EMAIL=…'`），并提示已推送需 `--force`。
