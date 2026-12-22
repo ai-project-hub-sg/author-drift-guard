@@ -64,7 +64,8 @@ class InstallerHotfixTests(unittest.TestCase):
             stderr=subprocess.PIPE,
         )
 
-    def run_ps(self, *args, env_extra=None):
+    def run_ps(self, *args, env_extra=None, script=None):
+        script = Path(script) if script else ROOT / "install.ps1"
         return subprocess.run(
             [
                 POWERSHELL,
@@ -72,9 +73,9 @@ class InstallerHotfixTests(unittest.TestCase):
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",
-                str(ROOT / "install.ps1"),
+                str(script),
             ] + list(args),
-            cwd=str(ROOT),
+            cwd=str(script.parent),
             env=self.env(env_extra),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -279,6 +280,27 @@ class InstallerHotfixTests(unittest.TestCase):
         self.assertNotEqual(0, proc.returncode)
         self.assertEqual("unknown-hook\n", hook.read_text(encoding="utf-8"))
         self.assertFalse((repo / ".git" / "hooks" / "author_drift_guard.py").exists())
+
+    @unittest.skipUnless(POWERSHELL and os.name == "nt", "Windows PowerShell unavailable")
+    def test_ps_uninstall_removes_own_junction_without_deleting_skill_payload(self):
+        fake_project = self.tmp / "fake-project"
+        fake_skill = fake_project / "skill" / "author-drift-guard"
+        fake_skill.mkdir(parents=True)
+        shutil.copy2(ROOT / "install.ps1", fake_project / "install.ps1")
+        shutil.copytree(ROOT / "skill" / "author-drift-guard", fake_skill, dirs_exist_ok=True)
+        payload_sentinel = fake_skill / "SKILL.md"
+        self.assertTrue(payload_sentinel.exists())
+
+        install = self.run_ps(script=fake_project / "install.ps1")
+        self.assertEqual(0, install.returncode, decode(install.stderr) + decode(install.stdout))
+        target = self.skill_target()
+        self.assertTrue(target.exists())
+
+        uninstall = self.run_ps("-Uninstall", script=fake_project / "install.ps1")
+
+        self.assertEqual(0, uninstall.returncode, decode(uninstall.stderr) + decode(uninstall.stdout))
+        self.assertFalse(os.path.lexists(target))
+        self.assertTrue(payload_sentinel.exists(), "junction removal must not delete the skill payload target")
 
     @unittest.skipUnless(POWERSHELL and os.name == "nt", "Windows PowerShell unavailable")
     def test_ps_uninstall_does_not_delete_real_skill_directory(self):

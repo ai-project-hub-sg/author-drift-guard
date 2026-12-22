@@ -115,7 +115,7 @@ class InterfaceArtifactTests(unittest.TestCase):
         for phrase in [
             "不能证明提交真的来自哪台物理设备",
             "roster 合法性不等于 per-device authorization",
-            "Python 3 将成为 contract v2 实现的硬依赖",
+            "Python 3.8+ 是 contract v2 候选实现的硬依赖",
             "AUTHOR_DRIFT_GUARD_ANSWER",
             "server-side pre-receive/CI",
         ]:

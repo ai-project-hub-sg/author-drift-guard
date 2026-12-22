@@ -26,6 +26,7 @@ CONFIG_FILENAME = "author-drift-guard.json"
 ZERO_LENGTHS = (40, 64)
 EMAIL_SHAPE_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 EMAIL_TOKEN_RE = re.compile(r"[^\s<>]+@[^\s<>]+")
+PATH_OR_URL_TOKEN_RE = re.compile(r'[^\s<>()\[\]{}"，。；、]*[\\/][^\s<>()\[\]{}"，。；、]*')
 LEGACY_POLICIES = {
     "允许任意贡献者推送": "allow_any",
     "push 前必须统一作者": "require_unify",
@@ -226,9 +227,12 @@ def strict_json_loads(raw: str, what: str):
             result[key] = value
         return result
 
+    def no_constant(value):
+        raise StructuralError("%s 含非法 JSON 常量：%s" % (what, value))
+
     try:
-        return json.loads(raw, object_pairs_hook=no_duplicates)
-    except DuplicateKeyError:
+        return json.loads(raw, object_pairs_hook=no_duplicates, parse_constant=no_constant)
+    except (DuplicateKeyError, StructuralError):
         raise
     except Exception as exc:
         raise StructuralError("%s 不是合法 JSON：%s" % (what, exc))
@@ -653,6 +657,25 @@ def is_zero_oid(value: str) -> bool:
     return len(value) in ZERO_LENGTHS and bool(value) and set(value) == {"0"}
 
 
+def object_hash_length(root: Path) -> int:
+    proc = run_git(root, ["rev-parse", "--show-object-format"], allow_failure=True)
+    if proc.returncode == 0:
+        value = text_of(proc.stdout).strip()
+        if value == "sha256":
+            return 64
+        if value == "sha1":
+            return 40
+    proc = run_git(root, ["config", "--get", "extensions.objectformat"], allow_failure=True)
+    value = text_of(proc.stdout).strip() if proc.returncode == 0 else ""
+    if value == "sha256":
+        return 64
+    return 40
+
+
+def is_zero_oid_for_length(value: str, length: int) -> bool:
+    return len(value) == length and bool(value) and set(value) == {"0"}
+
+
 def peel_to_commit(root: Path, oid: str) -> Optional[str]:
     proc = run_git(root, ["cat-file", "-t", oid], allow_failure=True)
     if proc.returncode != 0:
@@ -747,16 +770,16 @@ def collect_commit_tips(root: Path, updates: List[PushUpdate]) -> Tuple[List[str
     return tips, refs, event_tips
 
 
-def scan_authors(root: Path, tips: List[str], remote_name: Optional[str], negative_oids: Optional[List[str]] = None) -> Counter:
+def scan_authors(root: Path, tips: List[str], remote_name: Optional[str]) -> Counter:
     if not tips:
         return Counter()
     args = ["log", "--format=%an <%ae>"] + tips
-    negatives = []
+    negative_oids = []
     if remote_name:
-        negatives.append("--remotes=%s" % remote_name)
-    negatives.extend(negative_oids or [])
-    if negatives:
-        args += ["--not"] + negatives
+        refs_output = git_text(root, ["for-each-ref", "--format=%(objectname)", "refs/remotes/%s/" % remote_name])
+        negative_oids = [line.strip() for line in refs_output.splitlines() if line.strip()]
+    if negative_oids:
+        args += ["--not"] + negative_oids
     output = git_text(root, args)
     return Counter(line for line in output.splitlines() if line.strip())
 
@@ -780,12 +803,12 @@ def reflog_entries(logfile: Path) -> List[Tuple[int, int, str]]:
         lines = logfile.read_bytes().decode("utf-8", "surrogateescape").splitlines()
     except Exception:
         return []
-    pattern = re.compile(r"^([0-9a-fA-F]{40,64})\s+([0-9a-fA-F]{40,64})\s+.*\s([0-9]{9,})\s+[+-][0-9]{4}$")
+    pattern = re.compile(r"^((?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64}))\s+((?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64}))\s+.*\s([0-9]{9,})\s+[+-][0-9]{4}$")
     for index, line in enumerate(lines):
         if "\t" not in line:
             continue
         left, message = line.split("\t", 1)
-        if not message.strip().startswith("update by push"):
+        if message.strip() != "update by push":
             continue
         match = pattern.match(left.strip())
         if not match:
@@ -846,7 +869,8 @@ def compute_baseline(root: Path, common_dir: Path, remote_name: Optional[str]) -
 
 def evaluate(root: Path, common_dir: Path, remote_arg: str, url_arg: str, input_text: str) -> ScanResult:
     updates = parse_push_updates(input_text)
-    active_updates = [u for u in updates if not is_zero_oid(u.local_sha)]
+    hash_length = object_hash_length(root)
+    active_updates = [u for u in updates if not is_zero_oid_for_length(u.local_sha, hash_length)]
     if not active_updates:
         # deletion-only or empty input: exit before any config/structure checks.
         return ScanResult([], [], [], 0, Counter(), None, False, False, set(), [], [], None, Roster(), ToolConfig(mode="legacy"), [], [])
@@ -857,17 +881,14 @@ def evaluate(root: Path, common_dir: Path, remote_arg: str, url_arg: str, input_
 
     remote_name, degraded_url_push = resolve_remote(root, remote_arg, url_arg)
     tips, refs, event_tips = collect_commit_tips(root, active_updates)
-    negative_oids = []
     stale_view = False
     for update in active_updates:
-        if is_zero_oid(update.remote_sha):
+        if is_zero_oid_for_length(update.remote_sha, hash_length):
             continue
         exists = run_git(root, ["cat-file", "-e", update.remote_sha], allow_failure=True)
-        if exists.returncode == 0:
-            negative_oids.append(update.remote_sha)
-        else:
+        if exists.returncode != 0:
             stale_view = True
-    authors = scan_authors(root, tips, remote_name, negative_oids)
+    authors = scan_authors(root, tips, remote_name)
     current_identity = get_current_identity(root)
 
     baseline_available, baseline_authors = compute_baseline(root, common_dir, remote_name)
@@ -888,9 +909,15 @@ def evaluate(root: Path, common_dir: Path, remote_arg: str, url_arg: str, input_
     if not baseline_available:
         scan_warnings.append("提示：无可用 last-push baseline；仅执行名单门，baseline 门本次不可用。")
 
+    all_input_refs = []
+    for update in updates:
+        ref = update.remote_ref or update.local_ref
+        if ref and ref not in all_input_refs:
+            all_input_refs.append(ref)
+
     return ScanResult(
         updates=active_updates,
-        refs=list(dict.fromkeys(refs)),
+        refs=all_input_refs or list(dict.fromkeys(refs)),
         tips=event_tips,
         commit_count=sum(authors.values()),
         authors=authors,
@@ -941,6 +968,13 @@ def sanitize_reason(reason: str, identities: Iterable[str]) -> Tuple[str, bool]:
         return "[email-redacted]"
 
     sanitized = EMAIL_TOKEN_RE.sub(redact_email, sanitized)
+
+    def redact_path_or_url(match):
+        nonlocal changed
+        changed = True
+        return "[path-or-url-redacted]"
+
+    sanitized = PATH_OR_URL_TOKEN_RE.sub(redact_path_or_url, sanitized)
     return sanitized, changed
 
 

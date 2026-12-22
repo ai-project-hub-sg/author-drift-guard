@@ -268,6 +268,19 @@ class InterfaceUnitTests(GuardTestCase):
         self.assertTrue(allowed["commit_scope"]["tips_included"])
         self.assertEqual(["a" * 40], allowed["commit_scope"]["tips"])
 
+        required = {
+            "schema", "version", "mechanism", "occurred_at", "remote", "refs", "commit_scope",
+            "finding_counts", "baseline_available", "disposition", "reason", "reason_sanitized", "confirmation_source",
+        }
+        self.assertEqual(required, set(allowed))
+        self.assertEqual({"id", "version"}, set(allowed["mechanism"]))
+        self.assertEqual({"outside_roster", "baseline_mismatch"}, set(allowed["finding_counts"]))
+        self.assertRegex(allowed["occurred_at"], r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
+        self.assertEqual("interactive-tty", allowed["confirmation_source"])
+        self.assertEqual({"name": "origin"}, allowed["remote"])
+        self.assertNotIn("url", json.dumps(allowed, ensure_ascii=False).lower())
+        self.assertNotIn("example.com/", json.dumps(allowed, ensure_ascii=False).lower())
+
 
     def test_simulated_interactive_confirmation_sanitizes_reason(self):
         class FakeTTY:
@@ -301,16 +314,28 @@ class InterfaceUnitTests(GuardTestCase):
             scan_warnings=[],
         )
         fake = FakeTTY("4\n确认 Bad User <bad@example.com> 是误提交\n")
+        import io
+        panel_capture = io.StringIO()
         old = adg.open_tty
+        old_stderr = sys.stderr
         try:
             adg.open_tty = lambda: fake
+            sys.stderr = panel_capture
             disposition, reason, changed = adg.confirm_interactively(result)
         finally:
+            sys.stderr = old_stderr
             adg.open_tty = old
         self.assertEqual("本次不推", disposition)
         self.assertTrue(changed)
         self.assertNotIn("bad@example.com", reason)
         self.assertNotIn("Bad User", reason)
+        panel = panel_capture.getvalue()
+        self.assertIn("Bad User <bad@example.com>", panel)
+        self.assertIn("不要原样复制进 decision_log", panel)
+        event = adg.make_event(result, adg.Mechanism("author-drift-guard", "0.1.0"), disposition, reason, changed)
+        encoded_event = json.dumps(event, ensure_ascii=False)
+        self.assertNotIn("Bad User", encoded_event)
+        self.assertNotIn("bad@example.com", encoded_event)
 
     def test_production_core_has_no_env_answer_bypass(self):
         source = CORE.read_text(encoding="utf-8")
@@ -382,6 +407,76 @@ class EndToEndScanTests(GuardTestCase):
         self.assertEqual("clean", payload["status"])
         self.assertEqual(0, payload["finding_counts"]["outside_roster"])
 
+    def test_force_push_rewritten_tip_scans_replacement_commit(self):
+        repo, _ = self.repo_with_remote()
+        first = self.commit_file(repo, "f.txt", "one\n", "one")
+        self.git(repo, "push", "-u", "origin", "main")
+        write(repo / "f.txt", "rewritten\n")
+        self.git(repo, "add", "f.txt")
+        self.git(
+            repo,
+            "commit",
+            "--amend",
+            "--no-edit",
+            "--author=Other User <other@example.com>",
+        )
+        rewritten = self.git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        proc = self.run_core_scan(repo, self.scan_input(rewritten, first))
+        payload = self.scan_json(proc)
+
+        self.assertEqual(2, proc.returncode)
+        self.assertEqual(1, payload["commit_count"])
+        self.assertEqual(
+            [
+                {
+                    "author": "Other User <other@example.com>",
+                    "commits": 1,
+                    "outside_roster": True,
+                    "baseline_mismatch": True,
+                }
+            ],
+            payload["authors"],
+        )
+
+    def test_remote_tracking_view_excludes_commits_already_on_other_origin_ref(self):
+        repo, _ = self.repo_with_remote()
+        first = self.commit_file(repo, "f.txt", "one\n", "one")
+        self.git(repo, "push", "-u", "origin", "main")
+        side = self.commit_file(
+            repo,
+            "side.txt",
+            "side\n",
+            "side",
+            author=("Other User", "other@example.com"),
+        )
+        self.git(repo, "push", "--no-verify", "origin", "HEAD:refs/heads/side")
+
+        proc = self.run_core_scan(repo, self.scan_input(side, first))
+        payload = self.scan_json(proc)
+
+        self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
+        self.assertEqual("clean", payload["status"])
+        self.assertEqual(0, payload["commit_count"])
+
+    def test_outside_roster_author_still_requires_confirmation_without_baseline(self):
+        repo = self.init_repo()
+        self.git(repo, "remote", "add", "origin", (self.tmp / "never-pushed.git").as_posix())
+        sha = self.commit_file(
+            repo,
+            "f.txt",
+            "one\n",
+            "one",
+            author=("Other User", "other@example.com"),
+        )
+
+        proc = self.run_core_scan(repo, self.scan_input(sha))
+        payload = self.scan_json(proc)
+
+        self.assertEqual(2, proc.returncode)
+        self.assertFalse(payload["baseline_available"])
+        self.assertEqual(1, payload["finding_counts"]["outside_roster"])
+
     def test_no_tty_push_blocks_without_confirmation_event(self):
         repo, _ = self.repo_with_remote()
         self.commit_file(repo, "f.txt", "one\n", "one")
@@ -417,6 +512,20 @@ class EndToEndScanTests(GuardTestCase):
         self.assertTrue(payload["degraded_url_push"])
         self.assertEqual("confirmation-required", payload["status"])
         self.assertEqual(0, payload["finding_counts"]["outside_roster"])
+
+    def test_clean_pass_and_structural_error_emit_no_confirmation_event(self):
+        repo = self.init_repo()
+        sha = self.commit_file(repo, "f.txt", "one\n", "one")
+        self.git(repo, "remote", "add", "origin", (self.tmp / "clean-remote.git").as_posix())
+        clean = self.run_core_check(repo, self.scan_input(sha))
+        self.assertEqual(0, clean.returncode, clean.stdout + clean.stderr)
+        self.assertNotIn("BEGIN AUTHOR_DRIFT_GUARD_CONFIRMATION_EVENT", clean.stderr)
+
+        write(repo / "author-drift-guard.json", "{bad json\n")
+        structural = self.run_core_check(repo, self.scan_input(sha))
+        self.assertEqual(1, structural.returncode)
+        self.assertIn("结构硬错误", structural.stderr)
+        self.assertNotIn("BEGIN AUTHOR_DRIFT_GUARD_CONFIRMATION_EVENT", structural.stderr)
 
     def test_require_unify_hard_blocks_without_event(self):
         repo = self.init_repo()

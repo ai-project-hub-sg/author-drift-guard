@@ -9,7 +9,7 @@
 | 行为约定 | `skill/author-drift-guard/SKILL.md` — agent 在 push 前自查 | 依赖 agent 遵循 |
 | Git 强制 | `hooks/pre-push` — git 本机钩子，agent 无法绕过 | 硬性拦截 |
 
-当前 `main` 实现的是 legacy v1 语义：合法身份 = 当前 `git config user.name/user.email` + `AGENTS.md` 中每行 `允许身份：…`。检出名单外作者且仓库 `AGENTS.md` 无约定时：SKILL 层暂停 push 向用户确认；hook 层直接阻止 `git push`。用户决定以 `⚠️ 贡献者身份约定` 块写入 `AGENTS.md` 顶部。
+已发布的 `main` 实现的是 legacy v1 语义：合法身份 = 当前 `git config user.name/user.email` + `AGENTS.md` 中每行 `允许身份：…`。本开发分支包含 contract v2 候选实现（Python 核心 + 薄 shell shim），但在 conformance 证据复审完成前仍是 pre-conformance 状态，不得宣称为稳定合规实现。legacy v1 下，检出名单外作者且仓库 `AGENTS.md` 无约定时：SKILL 层暂停 push 向用户确认；hook 层直接阻止 `git push`。用户决定以 `⚠️ 贡献者身份约定` 块写入 `AGENTS.md` 顶部。
 
 注意：`AGENTS.md` 中的允许身份名单（roster）是现有兼容机制，不是 contract v2 的推荐终态。contract v2 草案方向是把易变 roster 放到项目声明的单一机器可读位置（优先 JSONL 文件），由 `author-drift-guard.json` 指向；`AGENTS.md` 中的 `允许身份：` 仅作为 legacy/迁移格式保留。即使作者在 roster 内，只要与本机 last-push baseline 不一致，仍应提示并人为确认。
 
@@ -33,7 +33,7 @@
 
 ## Coverage boundary（能力边界）
 
-本工具是本地漂移防线，不是身份认证或 server-side authorization。以下边界同时适用于 legacy 实现与 contract v2 草案；其中 baseline 是 v2 草案能力，当前 `main` 尚未实现：
+本工具是本地漂移防线，不是身份认证或 server-side authorization。以下边界同时适用于 legacy 实现与本分支的 contract v2 候选实现；baseline 属于 v2 候选能力，已发布的 `main` 尚未实现：
 
 - 只有安装了 hook 的仓库与机器才有 git 强制层；agent skill 层依赖 agent 遵循，不是机器保证。
 - `git push --no-verify`、修改 `core.hooksPath`、删除 hook、GitHub 网页端操作、其他机器 push，以及不执行 git hook 的 GUI/libgit2 客户端都不在覆盖范围内。
@@ -44,12 +44,14 @@
 - remote-tracking view 陈旧时，扫描结果只是本地视图下的事实；方向以 fail-safe 的人工确认为主。push by URL/path 且无法映射 configured remote 时，按无 baseline + 全量扫描降级为一次人为确认。
 - 配置/roster 权威快照来自 hook 执行时当前 worktree；未提交修改会影响本次判定，hook 不验证这些修改是否包含在待推 commit 中。
 - `AGENTS.md` 是稳定规则入口；contract v2 配置模式推荐机器可读 roster 文件，`agents-md-legacy-lines` 仅是迁移兼容格式。
-- Python 3 将成为 contract v2 实现的硬依赖；安装期应预检，运行时缺失会 fail-closed 并阻断 push。
+- Python 3.8+ 是 contract v2 候选实现的硬依赖；安装期会预检，运行时缺失会 fail-closed 并阻断 push。
 - 生产 hook 不提供 `AUTHOR_DRIFT_GUARD_ANSWER` 类环境变量自动应答面。
 - `allow_any` 只豁免名单门，不豁免 baseline 门与结构硬错误；`require_unify` 是比 profile 默认更严格的 legacy 扩展，不表示设备绑定。
 - 如需强制的设备绑定、作者认证或平台级强制，需要 commit signing、server-side pre-receive/CI 或平台权限机制；本地 hook 不能替代它们。
 
 ## 安装
+
+contract v2 候选实现的 git hook 依赖 Python 3.8+。installer 会先实际执行 Python 版本检查；检测不到可用解释器时拒绝安装 hook，避免把运行时必然失败的钩子装进仓库。
 
 ```powershell
 # 1. 技能挂载到各 agent 技能库（junction 指向本项目，单份文件多处生效）
@@ -59,7 +61,7 @@ powershell -File install.ps1
 powershell -File install.ps1 -Repo <repo路径>
 ```
 
-Git Bash / Linux / macOS 用 `./install.sh`（`-r <repo>` / `-u` 卸载）。
+Git Bash / Linux / macOS 用 `./install.sh`（`-r <repo>` / `-u` 卸载）。installer 不覆盖未知第三方 `pre-push`；发现冲突时默认拒绝，显式 `-Force` / `-f` 也只备份原文件，不删除无法证明归属的内容。
 
 ## legacy 约定语法（当前 `main` 行为）
 
@@ -78,7 +80,11 @@ Git Bash / Linux / macOS 用 `./install.sh`（`-r <repo>` / `-u` 卸载）。
 ```powershell
 mklink /J "%USERPROFILE%\.agents\skills\author-drift-guard" "<本项目路径>\skill\author-drift-guard"
 copy hooks\pre-push <repo>\.git\hooks\pre-push
+copy hooks\author_drift_guard.py <repo>\.git\hooks\author_drift_guard.py
+copy mechanism.json <repo>\.git\hooks\mechanism.json
 ```
+
+在 worktree、submodule 或自定义 `core.hooksPath` 仓库中，`.git\hooks` 不一定是真实 hook 目录；手动安装前应先运行 `git rev-parse --git-path hooks` 确认目标路径。
 
 支持的技能库目录：`~/.agents/skills`、`%APPDATA%/devin/skills`、`~/.codex/skills`、`~/.claude/skills`。
 

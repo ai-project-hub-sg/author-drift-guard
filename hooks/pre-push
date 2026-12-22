@@ -16,19 +16,19 @@ fail_closed() {
 [ -f "$core" ] || fail_closed "找不到 Python 核心：$core"
 
 if command -v python3 >/dev/null 2>&1; then
-    if python3 --version >/dev/null 2>&1 && python3 "$core" --version >/dev/null 2>&1; then
+    if python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 && python3 "$core" --version >/dev/null 2>&1; then
         exec python3 "$core" check "$@"
     fi
 fi
 
 if command -v python >/dev/null 2>&1; then
-    if python --version >/dev/null 2>&1 && python "$core" --version >/dev/null 2>&1; then
+    if python -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 && python "$core" --version >/dev/null 2>&1; then
         exec python "$core" check "$@"
     fi
 fi
 
 if command -v py >/dev/null 2>&1; then
-    if py -3 --version >/dev/null 2>&1 && py -3 "$core" --version >/dev/null 2>&1; then
+    if py -3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 && py -3 "$core" --version >/dev/null 2>&1; then
         exec py -3 "$core" check "$@"
     fi
 fi
