@@ -80,5 +80,6 @@ upstream profile spec v1.0.0（normative target）
   → 本决策记录（用户拍板）
   → CR-0001 修订草案 / CR-0002 拆分草案
   → 同日身份模型与 README 表述修正（本文 §5）
+  → CR-0001 细部设计决策审核单（逐项确认入口）
   → 后续实施 slice（仍需逐项授权）
 ```

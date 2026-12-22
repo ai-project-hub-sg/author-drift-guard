@@ -10,6 +10,7 @@
 | 审核门 | 高层路线已通过用户裁决；**修订草案细部设计仍待用户审核，实施审核门未打开** |
 | 审计意见 | [CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)（2026-12-19 原审计：“修订后批准”；不是对本修订草案的复审） |
 | 用户裁决 | [2026-12-22 contract v2 推进路线裁决](../decisions/2026-12-22-contract-v2-route.md) |
+| 细部审核单 | [CR-0001 细部设计决策审核单](CR-0001-detail-decision-review.md)（逐项确认入口） |
 | 当前授权 | 仅授权修订本文档、README 和相关决策链表述；**不授权编码、push、merge、评论 issue 或修改其他仓库** |
 
 ## 0. 一分钟速览
@@ -24,13 +25,13 @@
 
 后续三项决定（均不要求现在写代码）：
 
-1. **细部语义：批准还是要求修订？** 推荐批准；代价=更多 baseline 提醒与 schema 冻结约束；未答复默认不实施。
+1. **细部语义：按 [细部设计决策审核单](CR-0001-detail-decision-review.md) 逐项确认**，不再把 15 个细部问题打包成一句“批准”。推荐先确认第一批 D1/D4/D8/D9；代价=逐项阅读边界例子；未答复默认不实施。
 2. **CR-0002 边界：确认还是再拆分？** 推荐确认；代价=后续 installer 热修与部署设计工作量；未答复默认不实施。
 3. **文档审核后：授权 push/开 PR 还是继续本地保留？** 推荐单独授权；代价=进入远端评审维护；未答复默认只留本地分支。
 
-可复制回复：`批准细部语义；确认 CR-0002 边界；暂不授权 push`。
+可复制第一批回复：`D1=A，D4=A，D8=A，D9=A`。
 
-本 CR 不授权写代码。若细部设计获批且用户另行授权实施，先做 installer 安全 hotfix（只止血）和接口冻结 slice（先把机制/config/event 格式定下来）。
+本 CR 不授权写代码。若细部设计逐项获批且用户另行授权实施，先做 installer 安全 hotfix（只止血）和接口冻结 slice（先把机制/config/event 格式定下来）。
 
 ## 1. 背景与事实基线
 
@@ -245,7 +246,7 @@ tests/
    - `ask_each_time`：命中后暂停并由人选择四条处置之一。
 4. `roster` 可选但建议显式声明。配置模式新项目推荐 `identity-roster-jsonl-v1`；`agents-md-legacy-lines` 仅作 legacy/迁移兼容格式。`roster.format` 闭集为 `agents-md-legacy-lines` / `identity-roster-jsonl-v1`；未知 format 硬报错。`roster.path` 与 `decision_log.path` 必须是相对仓库根的 UTF-8 路径，不得为绝对路径或使用 `..` 跳出仓库。`agents-md-legacy-lines` 的 `path` 必须指向含 `允许身份：` 行的 AGENTS 文件，文件缺失或不可读时硬报错；只有该声明文件中的 roster 行有效。配置存在时，roster 只认配置声明的位置与格式；未声明 roster 时视为空 roster，此时 `AGENTS.md` / `AGENTS.override.md` 约束区或 legacy 约定块中出现 `允许身份：` 行按未声明 roster/多权威结构错误处理。
 5. `decision_log` 在配置模式下必填，用于说明事件应落入的位置；本工具只输出事件与落库配方，不擅自修改目标项目 decision_log。
-6. `decision_ref` 可选，指向项目 decision_log 中机制选举/roster 权威的决策记录，支撑可追溯性。
+6. `decision_ref` 可选，指向项目 decision_log 中机制选举/roster 权威的决策记录，支撑可追溯性。它不能机器证明自然语言决策与配置文件始终一致；若二者失步，hook 机械上按配置文件执行，项目治理层必须把失步视为待修正问题。
 7. 配置模式下，legacy `约定：` 行不再参与策略解析，只可作为人类说明；避免自然语言长句被误解析成旧三枚举。
 
 无 `author-drift-guard.json` 时为 legacy 模式：
@@ -254,7 +255,8 @@ tests/
 - 该模式只用于兼容既有仓库，不代表建议新项目继续把易变 roster 长期写入 `AGENTS.md`；
 - 仅执行 legacy 适用的结构检查（约束区/legacy 块 email hygiene、roster 行语法、roster 单一性）；
 - 不执行 repo-local 硬检查，不读取外部 JSONL roster；
-- legacy 模式不是完整 profile 配置模式，必须在文档和 coverage 中明确边界。
+- legacy 模式不是完整 profile 配置模式，必须在文档和 coverage 中明确边界；
+- 是否每次 push 输出非阻断迁移提示属于 D18 待确认细部；审核单推荐输出简短提示，但不得把提示本身变成阻断或隐蔽绕过面。
 
 权威快照来源：初版读取 hook 执行时的当前 worktree 文件，而不是逐个待推 tip 中的 blob。这与 legacy 行为兼容，也避免多 ref push 中不同分支配置冲突；代价是未提交的配置/roster 修改会影响本次判定。项目治理层仍应要求 roster/decision_log 修改入库，但本 hook 不把“该修改已包含在待推 commit”作为机器前置条件。此边界必须写入 coverage；若上游或后续评审要求以 tip blob 为权威，应另开变更。
 
@@ -275,10 +277,10 @@ tests/
 1. 文件必须存在、可读、为 UTF-8/UTF-8-SIG；JSONL 每行一个 JSON 值。
 2. 首行必须是对象且含 `_meta`；`_meta` 必须是对象。
 3. `_meta` 键闭集：`format`、`version`、`authority`、`mutation_policy`。
-4. `_meta.format` 必须是字符串 `identity-roster`；`_meta.version` 必须是数字 `1`；`authority` 与 `mutation_policy` 必须为非空字符串。四键均必填，且不得重复 JSON 字段。
+4. `_meta.format` 必须是字符串 `identity-roster`；`_meta.version` 必须是数字 `1`；`authority` 与 `mutation_policy` 必须为非空字符串。四键均必填，且不得重复 JSON 字段。`authority`/`mutation_policy` 是给人和项目治理审计使用的显式声明，不是 hook 机器 adjudicate 的枚举；hook 只检查存在性、类型与非空，不判断自然语言内容是否充分。
 5. 数据行必须是对象，字段闭集：`name`（必填）、`email`（必填）、`context`（可选）、`added`（可选）。
 6. 数据行不得含 `_meta`；未知字段、缺必填字段、重复 JSON 字段、非对象行均为格式错误。`name`/`email` 必须为非空字符串，`context`/`added` 若存在必须为字符串。
-7. 不允许空行；文件尾部空行也不视为可忽略内容。
+7. 不允许空行。这里仍需随 D10 明确“空行”的精确定义：审核单推荐将最后一行末尾的单个 LF/CRLF 视为正常行结束符，而不是空行；连续空行或 whitespace-only 行视为硬错误。
 8. `name + email` 对不得重复。
 9. `email` 必须匹配保守 email 形：`^[^@\s]+@[^@\s]+$`。
 10. 文件缺失、不可读、非 JSON、首行非 `_meta`、未知 format/version、数据行含 `_meta`、重复 JSON 字段、重复条目、非法 email、空行均硬报错。
@@ -493,6 +495,7 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 - CR-0002 scope-split 文档；
 - 2026-12-22 用户裁决记录；
 - 阅读指南与写作规范整理；
+- CR-0001 细部设计决策审核单；
 - README 明确 legacy 当前行为、contract v2 草案方向与能力边界；
 - PR #2 / issue 远端口径处理建议。
 
@@ -706,6 +709,8 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 
 ## 12. 决策状态
 
+逐项边界例子、推荐选项和推荐原因见 [CR-0001 细部设计决策审核单](CR-0001-detail-decision-review.md)。
+
 | id | 决策点 | 当前状态 | 结论/建议 |
 |---|---|---|---|
 | D1 | roster 内身份是否免 baseline | 修订草案建议，待用户逐项确认 | 建议**不免**；`allow_any` 也不免 baseline |
@@ -717,8 +722,17 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 | D7 | hook composition / installer | 用户已裁决 | 拆出本 CR；完整部署可靠性归 CR-0002，installer 安全 hotfix 独立先行 |
 | D8 | roster 推荐权威位置 | 本轮文档修正方向，待随细部设计确认 | 配置模式推荐机器可读 JSONL；`AGENTS.md` roster 仅作 legacy/迁移兼容 |
 | D9 | 是否增加 device-local push policy | 本轮文档修正排除核心层，待随细部设计确认 | 不增加自述式本机身份层；核心为 config + roster + baseline，设备认证/绑定为非目标 |
+| D10 | JSONL roster schema 严格程度 | 审核单新增，待用户逐项确认 | 建议严格闭集 schema；明确正常尾换行不是空行，连续/空白行硬失败 |
+| D11 | legacy policy 扩展是否保留 | 审核单新增，待用户逐项确认；上游待澄清 | 建议保留三枚举，但 `allow_any`/`require_unify` 不得跳过 baseline/结构检查 |
+| D12 | identity mechanism 检查矩阵 | 审核单新增，待用户逐项确认 | 建议按 `repo-local-config` / `per-commit-c` / `equivalent` 分别机器检查或治理取证 |
+| D13 | 约束区与 legacy 块扫描范围 | 审核单新增，待用户逐项确认 | 建议扫描 CONSTRAINTS 区块 + legacy 身份约定块，不扫全文 |
+| D14 | 扫描范围与降级规则 | 审核单新增，待用户逐项确认 | 建议不确定时人为确认或 fail-closed；deletion-only 不触发 |
+| D15 | 配置/roster 权威快照 | 审核单新增，待用户逐项确认 | 建议初版取 hook 执行时当前 worktree，并公开未提交修改会影响判定的边界 |
+| D16 | confirmation event 隐私与字段闭集 | 审核单新增，待用户逐项确认 | 建议入库事件去身份化，阻断路径默认省略 tips，reason 必须脱敏 |
+| D17 | 身份匹配严格程度 | 审核单新增，待用户逐项确认 | 建议 JSONL 完整身份精确匹配；legacy email-only 仅作兼容且不大小写/空白折叠 |
+| D18 | legacy fallback 迁移姿态 | 审核单新增，待用户逐项确认 | 建议永久 bounded fallback + 非阻断迁移提示；不得冒充完整配置模式 |
 
-高层路线裁决不等于对 D1/D4/D5/D6/D8 等细部设计的逐项批准。实施前必须由用户确认这些细部语义，或明确要求再次审计/修订。
+高层路线裁决不等于对 D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 等细部设计的逐项批准。实施前必须由用户按审核单确认这些细部语义，或明确要求再次审计/修订。
 
 ## 13. 实施前置条件
 
