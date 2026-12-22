@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Static validation for frozen interface artifacts."""
+
+import json
+import re
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read_text(path):
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
+def read_json(path):
+    return json.loads(path.read_bytes().decode("utf-8-sig"))
+
+
+class InterfaceArtifactTests(unittest.TestCase):
+    def test_all_json_artifacts_parse(self):
+        files = [ROOT / "mechanism.json"]
+        files.extend(sorted((ROOT / "schemas").glob("*.json")))
+        files.extend(sorted((ROOT / "docs" / "interfaces" / "examples").glob("*.json")))
+        self.assertGreaterEqual(len(files), 6)
+        for path in files:
+            with self.subTest(path=path):
+                read_json(path)
+
+    def test_mechanism_descriptor_static_contract(self):
+        mechanism = read_json(ROOT / "mechanism.json")
+        schema = read_json(ROOT / "schemas" / "mechanism-v1.schema.json")
+        self.assertEqual("author-drift-guard.mechanism", mechanism["mechanism_type"])
+        self.assertEqual(schema["properties"]["mechanism_type"]["const"], mechanism["mechanism_type"])
+        self.assertEqual(schema["properties"]["id"]["const"], mechanism["id"])
+        self.assertEqual(schema["properties"]["capability"]["const"], mechanism["capability"])
+        self.assertEqual(schema["properties"]["profile"]["properties"]["spec_sha256"]["pattern"], "^[0-9a-f]{64}$")
+        self.assertRegex(mechanism["profile"]["spec_sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual("README.md#coverage-boundary", mechanism["coverage_boundary_ref"])
+
+        source = mechanism["carrier"]["source"]
+        paths = [source["hook"], source["core"], source["skill"]] + source["installers"]
+        for rel in paths:
+            with self.subTest(carrier_path=rel):
+                self.assertTrue((ROOT / rel).exists(), rel)
+
+    def test_version_is_single_source_for_cli_and_event_example(self):
+        mechanism = read_json(ROOT / "mechanism.json")
+        event = read_json(ROOT / "docs" / "interfaces" / "examples" / "confirmation-event.json")
+        self.assertEqual(mechanism["version"], event["mechanism"]["version"])
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "hooks" / "author_drift_guard.py"), "--version"],
+            cwd=str(ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        self.assertEqual(0, proc.returncode, proc.stderr.decode("utf-8", "replace"))
+        self.assertEqual(
+            "author-drift-guard %s" % mechanism["version"],
+            proc.stdout.decode("utf-8", "replace").strip(),
+        )
+        self.assertTrue(mechanism["version"].startswith("0."), "pre-conformance evidence must remain 0.x")
+
+    def test_config_and_event_examples_match_closed_shape(self):
+        config = read_json(ROOT / "docs" / "interfaces" / "examples" / "author-drift-guard.json")
+        self.assertEqual({"version", "identity_mechanism", "transition_state", "policy", "roster", "decision_log", "decision_ref"}, set(config))
+        self.assertIs(type(config["version"]), int)
+        self.assertEqual(1, config["version"])
+        self.assertIn(config["identity_mechanism"], ["repo-local-config", "per-commit-c", "equivalent"])
+        self.assertIn(config["policy"], ["allow_any", "require_unify", "ask_each_time"])
+        self.assertEqual({"format", "path"}, set(config["roster"]))
+        self.assertEqual({"path", "section"}, set(config["decision_log"]))
+
+        event = read_json(ROOT / "docs" / "interfaces" / "examples" / "confirmation-event.json")
+        required = {
+            "schema",
+            "version",
+            "mechanism",
+            "occurred_at",
+            "remote",
+            "refs",
+            "commit_scope",
+            "finding_counts",
+            "baseline_available",
+            "disposition",
+            "reason",
+            "reason_sanitized",
+            "confirmation_source",
+        }
+        self.assertEqual(required, set(event))
+        self.assertEqual("author-drift-guard.confirmation-event", event["schema"])
+        self.assertIn(event["disposition"], ["放行并留痕", "加入 roster 后放行", "统一改写后重推", "本次不推"])
+        if event["commit_scope"]["tips_included"]:
+            self.assertIn("tips", event["commit_scope"])
+        else:
+            self.assertNotIn("tips", event["commit_scope"])
+        encoded = json.dumps(event, ensure_ascii=False)
+        self.assertNotIn("@", encoded, "synthetic event example must not contain email-like identity details")
+
+    def test_jsonl_example_and_fixture_are_valid(self):
+        sys.path.insert(0, str(ROOT / "tests"))
+        import test_author_drift_guard as harness
+
+        for rel in ["docs/interfaces/examples/identity-roster.jsonl", "tests/fixtures/identity-roster.valid.jsonl"]:
+            with self.subTest(roster=rel):
+                roster = harness.adg.parse_jsonl_roster(ROOT / rel, rel)
+                self.assertTrue(roster.full_identities)
+
+    def test_coverage_anchor_and_required_boundary_statements(self):
+        readme = read_text(ROOT / "README.md")
+        self.assertIn('<a id="coverage-boundary"></a>', readme)
+        for phrase in [
+            "不能证明提交真的来自哪台物理设备",
+            "roster 合法性不等于 per-device authorization",
+            "Python 3 将成为 contract v2 实现的硬依赖",
+            "AUTHOR_DRIFT_GUARD_ANSWER",
+            "server-side pre-receive/CI",
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, readme)
+
+    def test_conformance_matrix_skeleton_contains_required_ids(self):
+        doc = read_text(ROOT / "docs" / "conformance" / "git-identity-governance-v1.0.0.md")
+        for test_id in [
+            "ADG-S61-001",
+            "ADG-S61-008",
+            "ADG-S62-001",
+            "ADG-S62-010",
+            "ADG-S63-001",
+            "ADG-S63-008",
+            "ADG-S64-001",
+            "ADG-S64-006",
+            "ADG-INT-001",
+            "ADG-INT-003",
+            "ADG-TEST-001",
+            "ADG-TEST-003",
+        ]:
+            with self.subTest(test_id=test_id):
+                self.assertIn(test_id, doc)
+        self.assertIn("当前不能宣称 candidate conformance", doc)
+
+    def test_markdown_links_and_fences(self):
+        files = list((ROOT / "docs").rglob("*.md")) + [ROOT / "README.md"]
+        for path in files:
+            text = read_text(path)
+            with self.subTest(markdown=path):
+                fences = [line for line in text.split("\n") if re.match(r"^(```|~~~)", line)]
+                self.assertEqual(0, len(fences) % 2, "unbalanced fence")
+                for match in re.finditer(r"\[[^\]]+\]\(([^)]+)\)", text):
+                    url = match.group(1).strip()
+                    if not url or url.startswith(("http://", "https://", "mailto:", "#")):
+                        continue
+                    target = url.split("#", 1)[0]
+                    if target:
+                        self.assertTrue((path.parent / target).resolve().exists(), "%s -> %s" % (path, url))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
