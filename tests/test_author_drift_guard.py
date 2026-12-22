@@ -503,6 +503,10 @@ class EndToEndScanTests(GuardTestCase):
         self.assertEqual(0, proc.returncode)
         self.assertEqual("clean", json.loads(proc.stdout)["status"])
 
+        empty = self.run_core_scan(repo, "")
+        self.assertEqual(0, empty.returncode)
+        self.assertEqual("clean", json.loads(empty.stdout)["status"])
+
     def test_push_by_url_degrades_to_confirmation_even_when_author_legal(self):
         repo = self.init_repo()
         sha = self.commit_file(repo, "f.txt", "one\n", "one")
