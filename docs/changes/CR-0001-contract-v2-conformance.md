@@ -56,7 +56,7 @@ profile 不指定实现技术路线；任何被映射到 `git-identity-governanc
 - `main` 仅包含双层守卫源码、安装脚本和说明文档；没有测试、CI、版本文件、mechanism descriptor、conformance 报告或结构化确认事件输出。
 - `main` 的 `hooks/pre-push` 仍是旧语义：新 ref 扫描该 ref 全部历史；合法身份只取当前 git config 与 `AGENTS.md` `允许身份：` 行；无 last-push baseline；无结构硬报错。
 - 本仓库 `.git/hooks/pre-push` 当前既不是 `main` 版本，也不是 PR #2 最终版本的字节形态，而是接近 PR #2 的旧 CRLF 快照；说明现有 hardlink/copy 安装模型无法可靠跟踪源仓库更新。
-- `docs/contract-v2-conformance-cr` 分支上的 CR/审计材料在用户裁决时仍未 push；本文件修订后仍需另行授权远端可见化。
+- `docs/contract-v2-conformance-cr` 分支已在 2026-12-22 开发启动授权后 push 到 `origin`；PR 创建仍需可用 GitHub 账号认证，merge 未授权。
 
 ### 1.3 PR #2 的准确定位
 
@@ -730,7 +730,7 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 | D17 | 身份匹配严格程度 | 用户已裁决（2026-12-22 细部审核） | JSONL 完整身份精确匹配；legacy email-only 仅作兼容且不大小写/空白折叠 |
 | D18 | legacy fallback 迁移姿态 | 用户已裁决（2026-12-22 细部审核） | 永久 bounded fallback + 非阻断迁移提示；不得冒充完整配置模式 |
 
-D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准。该批准只冻结 CR-0001 细部设计基线，不构成编码授权；D4 的 baseline 精确粒度和 D11 的 legacy policy 扩展仍待上游澄清，若上游结论冲突，必须走变更控制调整。
+D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准。该批准冻结 CR-0001 细部设计基线；后续 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md) 已另行授权接口冻结和开始开发。D4 的 baseline 精确粒度和 D11 的 legacy policy 扩展仍待上游澄清，若上游结论冲突，必须走变更控制调整。
 
 ## 13. 实施前置条件
 
@@ -776,4 +776,4 @@ D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准。�
 
 高层路线和 CR-0001 细部语义均已定案：以 Python 核心实现完整 conformance；PR #2 只作为 partial/reference 吸收；installer 安全 hotfix 独立先行；完整部署可靠性拆入 CR-0002。设计基线采用机器可读 JSONL 作为配置模式推荐 roster 形态、把 `AGENTS.md` legacy lines 限定为迁移兼容，使用显式机器配置和结构化 confirmation event 对接 decision_log，并以条款级测试矩阵和固定 fixture 证据回报 issue #3。git config、roster、baseline 只构成漂移检测与留痕，不构成设备或作者认证。
 
-本文档当前代表**高层路线与 CR-0001 细部语义均已获用户批准**；不代表每个 schema artifact 已最终冻结，也不代表实施、push、merge、issue 评论或跨仓库修改已经授权。
+本文档当前代表**高层路线与 CR-0001 细部语义均已获用户批准**。接口 artifact 已在 `docs/interfaces/` 与 `schemas/` 形成 freeze 候选，但是否最终冻结仍取决于实现评审；push/接口冻结/开发启动已获授权，merge、issue 评论、跨仓库修改和完整 installer 重设计仍未授权。

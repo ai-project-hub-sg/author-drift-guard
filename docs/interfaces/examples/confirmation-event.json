@@ -1,0 +1,31 @@
+{
+  "schema": "author-drift-guard.confirmation-event",
+  "version": 1,
+  "mechanism": {
+    "id": "author-drift-guard",
+    "version": "0.1.0"
+  },
+  "occurred_at": "2026-12-22T00:00:00Z",
+  "remote": {
+    "name": "origin"
+  },
+  "refs": [
+    "refs/heads/main"
+  ],
+  "commit_scope": {
+    "new_commit_count": 3,
+    "tips_included": true,
+    "tips": [
+      "0123456789abcdef0123456789abcdef01234567"
+    ]
+  },
+  "finding_counts": {
+    "outside_roster": 1,
+    "baseline_mismatch": 1
+  },
+  "baseline_available": true,
+  "disposition": "放行并留痕",
+  "reason": "用户确认这是受信任的设备切换",
+  "reason_sanitized": false,
+  "confirmation_source": "interactive-tty"
+}

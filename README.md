@@ -23,19 +23,31 @@
 2. [CR-0001](docs/changes/CR-0001-contract-v2-conformance.md)：核心行为、接口与验证设计修订草案；
 3. [CR-0001 细部设计决策审核单](docs/changes/CR-0001-detail-decision-review.md)：逐项确认记录，含边界例子、推荐选项和推荐原因；
 4. [CR-0002](docs/changes/CR-0002-deployment-reliability.md)：installer 安全、dispatcher 与部署可靠性拆分草案；
-5. [用户阅读指南](docs/guides/reading-cr-proposal-audit.md)：如何读懂 CR/推荐/审计/决策记录；
-6. [治理文档写作规范](docs/guides/writing-readable-governance-docs.md)：后续修订这些文档时应遵守的写法。
+5. 接口 freeze artifact：[mechanism descriptor v1](docs/interfaces/mechanism-descriptor-v1.md)、[配置 v1](docs/interfaces/author-drift-guard-config-v1.md)、[JSONL roster v1](docs/interfaces/identity-roster-jsonl-v1.md)、[confirmation event v1](docs/interfaces/confirmation-event-v1.md)、[conformance 证据骨架](docs/conformance/git-identity-governance-v1.0.0.md)；
+6. [用户阅读指南](docs/guides/reading-cr-proposal-audit.md)：如何读懂 CR/推荐/审计/决策记录；
+7. [治理文档写作规范](docs/guides/writing-readable-governance-docs.md)：后续修订这些文档时应遵守的写法。
 
 这些文档本身不自动扩大授权；当前有效授权以决策记录为准。目前已授权 push 当前分支/开 PR、接口冻结和开始开发，但仍未授权 merge、评论 issue、修改其他仓库、force push 或重新安装本仓库 hook。
 
-## 能力边界
+<a id="coverage-boundary"></a>
 
-本工具是本地漂移防线，不是身份认证或 server-side authorization。以下边界同时适用于当前 legacy 实现与 contract v2 草案；其中 baseline 是 v2 草案能力，当前 `main` 尚未实现：
+## Coverage boundary（能力边界）
 
+本工具是本地漂移防线，不是身份认证或 server-side authorization。以下边界同时适用于 legacy 实现与 contract v2 草案；其中 baseline 是 v2 草案能力，当前 `main` 尚未实现：
+
+- 只有安装了 hook 的仓库与机器才有 git 强制层；agent skill 层依赖 agent 遵循，不是机器保证。
+- `git push --no-verify`、修改 `core.hooksPath`、删除 hook、GitHub 网页端操作、其他机器 push，以及不执行 git hook 的 GUI/libgit2 客户端都不在覆盖范围内。
 - git author 与 git config 都是“自称”的文本事实，不能证明提交真的来自哪台物理设备或哪个人。
-- roster 只表示“项目承认这些作者身份合法”，不表示“某台设备只允许推其中某一个身份”。
-- last-push baseline 能发现“本次作者与本机上次推送不一致”的意外漂移；首次推送、新 clone、reflog 过期或上次误推已被确认后，无法可靠识别笔记本/台式机身份搞混。
-- 如需强制的设备绑定或作者认证，需要 commit signing、server-side pre-receive/CI 或平台权限机制；本地 hook 不能替代它们。
+- roster 只表示“项目承认这些作者身份合法”，不表示“某台设备只允许推其中某一个身份”；roster 合法性不等于 per-device authorization。
+- last-push baseline 来自本机 reflog，只能发现“本次作者与本机上次推送不一致”的意外漂移；首次推送、新 clone、reflog 过期/gc、`core.logAllRefUpdates=false` 或上次误推已被确认后，无法可靠识别笔记本/台式机身份搞混。
+- reflog 没有 push transaction id；同一秒内的独立 push 可能被合并为一个 baseline 时间戳组。tag-only push 不更新 baseline；删除 ref 不触发检查。
+- remote-tracking view 陈旧时，扫描结果只是本地视图下的事实；方向以 fail-safe 的人工确认为主。push by URL/path 且无法映射 configured remote 时，按无 baseline + 全量扫描降级为一次人为确认。
+- 配置/roster 权威快照来自 hook 执行时当前 worktree；未提交修改会影响本次判定，hook 不验证这些修改是否包含在待推 commit 中。
+- `AGENTS.md` 是稳定规则入口；contract v2 配置模式推荐机器可读 roster 文件，`agents-md-legacy-lines` 仅是迁移兼容格式。
+- Python 3 将成为 contract v2 实现的硬依赖；安装期应预检，运行时缺失会 fail-closed 并阻断 push。
+- 生产 hook 不提供 `AUTHOR_DRIFT_GUARD_ANSWER` 类环境变量自动应答面。
+- `allow_any` 只豁免名单门，不豁免 baseline 门与结构硬错误；`require_unify` 是比 profile 默认更严格的 legacy 扩展，不表示设备绑定。
+- 如需强制的设备绑定、作者认证或平台级强制，需要 commit signing、server-side pre-receive/CI 或平台权限机制；本地 hook 不能替代它们。
 
 ## 安装
 
