@@ -5,7 +5,7 @@
 | 状态 | 已生效 / 仅路线与文档修订授权 |
 | 日期 | 2026-12-22 |
 | 决策人 | 用户 |
-| 关联 | [issue #4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)、[CR-0001](../changes/CR-0001-contract-v2-conformance.md)、[CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)、[CR-0002](../changes/CR-0002-deployment-reliability.md) |
+| 关联 | [issue #4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)、[CR-0001](../changes/CR-0001-contract-v2-conformance.md)、[CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)、[CR-0002](../changes/CR-0002-deployment-reliability.md)、[CR-0001 细部设计决策审核单](../changes/CR-0001-detail-decision-review.md) |
 | 授权边界 | 文档修订授权已扩展到 README 与身份模型相关决策链表述；仍不授权编码、push、merge、评论 issue 或修改其他仓库 |
 
 ## 0. 一分钟速览
@@ -17,7 +17,7 @@
 3. **installer**：先做窄范围安全 hotfix；dispatcher / versioned installer 拆为 CR-0002。
 4. **本轮授权**：只修订文档和决策链，不授权任何实现或远端写操作。
 
-同日后续审阅又形成身份模型修正口径：`AGENTS.md` roster 只作 legacy/迁移兼容；不增加“本机自述身份”检查层；工具核心是当前 git config + 项目 roster + last-push baseline，不能证明物理设备。该口径记录在 §5，仍不构成实施授权。
+同日后续审阅又形成身份模型修正口径：`AGENTS.md` roster 只作 legacy/迁移兼容；不增加“本机自述身份”检查层；工具核心是当前 git config + 项目 roster + last-push baseline，不能证明物理设备。该口径记录在 §5。第一批细部裁决（D1/D4/D8/D9 均选 A）记录在 §6；两者都不构成实施授权。
 
 默认动作：在这些授权扩大之前，agent 不得开始编码，也不得 push、合并、评论 issue 或修改其他仓库。
 
@@ -46,7 +46,7 @@
 
 ## 4. 后续待授权事项
 
-本裁决只批准高层路线；不视为对修订后 CR-0001 / CR-0002 中配置 schema、event schema、baseline 粒度、legacy policy 扩展等细部设计的逐项批准。以下事项都只是待办，不代表已授权：
+本裁决只批准高层路线；除 §6 记录的第一批 D1/D4/D8/D9 外，不视为对修订后 CR-0001 / CR-0002 中配置 schema、event schema、legacy policy 扩展等其余细部设计的逐项批准。以下事项都只是待办，不代表已授权：
 
 1. installer 安全 hotfix 的编码实施；
 2. CR-0001 接口冻结 slice 的编码/文档 artifact 实施；
@@ -69,7 +69,20 @@
 
 这些内容是 CR-0001 细部草案的修正方向，不构成编码、push、merge 或 issue 操作授权。
 
-## 6. 决策链位置
+## 6. 同日补充：CR-0001 第一批细部裁决
+
+用户按 [CR-0001 细部设计决策审核单](../changes/CR-0001-detail-decision-review.md) 逐项确认了第一批核心身份语义，四项均选择推荐项 A：
+
+| id | 用户选择 | 含义 |
+|---|---|---|
+| D1 | A：roster 内身份不免 baseline | roster 只判断身份是否合法；即使合法，只要与本机 last-push baseline 不一致，仍提示并人为确认 |
+| D4 | A：最近有效 push tip 作者集合 | baseline 采用最近一次有效 push 更新的 remote-tracking branch tip 作者集合；上游澄清后必要时调整 |
+| D8 | A：JSONL 优先，`AGENTS.md` 仅 legacy/迁移兼容 | 新项目推荐单一机器可读 roster 文件；`允许身份：` 在 AGENTS 中只作迁移兼容 |
+| D9 | A：不增加 device-local push policy | 不增加本机自述身份层；核心保持 git config + roster + baseline，设备绑定/认证为非目标 |
+
+这些细部裁决只冻结第一批设计语义；仍不授权编码、push、merge、评论 issue 或修改其他仓库。
+
+## 7. 决策链位置
 
 ```text
 upstream profile spec v1.0.0（normative target）
@@ -81,5 +94,6 @@ upstream profile spec v1.0.0（normative target）
   → CR-0001 修订草案 / CR-0002 拆分草案
   → 同日身份模型与 README 表述修正（本文 §5）
   → CR-0001 细部设计决策审核单（逐项确认入口）
-  → 后续实施 slice（仍需逐项授权）
+  → 第一批细部裁决（本文 §6）
+  → 后续细部裁决与实施 slice（仍需逐项授权）
 ```

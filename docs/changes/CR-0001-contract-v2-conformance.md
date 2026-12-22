@@ -21,15 +21,15 @@
 
 用户已拍板的高层路线：接受 issue #4 独立推进；采用 Python 3 标准库核心 + 薄 shell shim，Python 缺失必须 fail-closed；PR #2 不原样合并，只作 partial/reference；dispatcher/versioned installer 拆入 CR-0002，installer 危险删除/覆盖先做窄范围 hotfix。
 
-本草案**尚未逐项获批**的细部设计：baseline（上次本机推送身份）粒度与“roster 内也不免比对”、config/event schema、roster 权威位置迁移、legacy policy 扩展、worktree 权威快照。本轮修正进一步明确：`AGENTS.md` roster 只作 legacy/迁移格式，不增加“本机自述身份”检查层；git config + roster + baseline 只做漂移检测，不能证明物理设备。细节见 §5，裁决状态见 §12。
+细部审核进度：第一批 D1/D4/D8/D9 已按推荐 A 裁决——roster 内身份不免 baseline、baseline 取最近有效 push tip 作者集合、roster 推荐 JSONL 且 `AGENTS.md` 仅 legacy/迁移兼容、不增加“本机自述身份”检查层。其余 11 项仍待逐项确认，包括 config/event schema、legacy policy 扩展、扫描降级与 worktree 权威快照。工具核心仍是 git config + roster + baseline 的漂移检测，不能证明物理设备。细节见 §5，裁决状态见 §12。
 
 后续三项决定（均不要求现在写代码）：
 
-1. **细部语义：按 [细部设计决策审核单](CR-0001-detail-decision-review.md) 逐项确认**，不再把 15 个细部问题打包成一句“批准”。推荐先确认第一批 D1/D4/D8/D9；代价=逐项阅读边界例子；未答复默认不实施。
+1. **细部语义：继续按 [细部设计决策审核单](CR-0001-detail-decision-review.md) 逐项确认**，不再把 15 个细部问题打包成一句“批准”。第一批 D1/D4/D8/D9 已完成；推荐下一批确认 D5/D10/D11/D12；代价=逐项阅读边界例子；未答复默认不实施。
 2. **CR-0002 边界：确认还是再拆分？** 推荐确认；代价=后续 installer 热修与部署设计工作量；未答复默认不实施。
 3. **文档审核后：授权 push/开 PR 还是继续本地保留？** 推荐单独授权；代价=进入远端评审维护；未答复默认只留本地分支。
 
-可复制第一批回复：`D1=A，D4=A，D8=A，D9=A`。
+可复制第二批前半回复：`D5=A，D10=A，D11=A，D12=A`。
 
 本 CR 不授权写代码。若细部设计逐项获批且用户另行授权实施，先做 installer 安全 hotfix（只止血）和接口冻结 slice（先把机制/config/event 格式定下来）。
 
@@ -713,15 +713,15 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 
 | id | 决策点 | 当前状态 | 结论/建议 |
 |---|---|---|---|
-| D1 | roster 内身份是否免 baseline | 修订草案建议，待用户逐项确认 | 建议**不免**；`allow_any` 也不免 baseline |
+| D1 | roster 内身份是否免 baseline | 用户已裁决（2026-12-22 第一批） | **不免**；`allow_any` 也不免 baseline |
 | D2 | 是否接受 Python 3 标准库依赖 | 用户已裁决 | **接受**；Python 3 是硬依赖，缺失 fail-closed |
 | D3 | PR #2 处理 | 用户已裁决 | **不原样合并**；作为 partial/reference 吸收 |
-| D4 | baseline 粒度 | 修订草案建议，待用户逐项确认；上游待澄清 | 建议最近有效 push tip 作者集合；上游澄清后必要时调整 |
+| D4 | baseline 粒度 | 用户已裁决（2026-12-22 第一批）；上游待澄清 | 最近有效 push tip 作者集合；上游澄清后必要时调整 |
 | D5 | 配置文件形态 | 修订草案建议，待用户逐项确认 | 根级 `author-drift-guard.json` + legacy fallback；配置只是机器指针 |
 | D6 | 版本策略 | 修订草案建议，待用户逐项确认 | SemVer；完整证据前使用 `0.x` / pre-conformance，不宣称 stable conforming |
 | D7 | hook composition / installer | 用户已裁决 | 拆出本 CR；完整部署可靠性归 CR-0002，installer 安全 hotfix 独立先行 |
-| D8 | roster 推荐权威位置 | 本轮文档修正方向，待随细部设计确认 | 配置模式推荐机器可读 JSONL；`AGENTS.md` roster 仅作 legacy/迁移兼容 |
-| D9 | 是否增加 device-local push policy | 本轮文档修正排除核心层，待随细部设计确认 | 不增加自述式本机身份层；核心为 config + roster + baseline，设备认证/绑定为非目标 |
+| D8 | roster 推荐权威位置 | 用户已裁决（2026-12-22 第一批） | 配置模式推荐机器可读 JSONL；`AGENTS.md` roster 仅作 legacy/迁移兼容 |
+| D9 | 是否增加 device-local push policy | 用户已裁决（2026-12-22 第一批） | 不增加自述式本机身份层；核心为 config + roster + baseline，设备认证/绑定为非目标 |
 | D10 | JSONL roster schema 严格程度 | 审核单新增，待用户逐项确认 | 建议严格闭集 schema；明确正常尾换行不是空行，连续/空白行硬失败 |
 | D11 | legacy policy 扩展是否保留 | 审核单新增，待用户逐项确认；上游待澄清 | 建议保留三枚举，但 `allow_any`/`require_unify` 不得跳过 baseline/结构检查 |
 | D12 | identity mechanism 检查矩阵 | 审核单新增，待用户逐项确认 | 建议按 `repo-local-config` / `per-commit-c` / `equivalent` 分别机器检查或治理取证 |
@@ -732,7 +732,7 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 | D17 | 身份匹配严格程度 | 审核单新增，待用户逐项确认 | 建议 JSONL 完整身份精确匹配；legacy email-only 仅作兼容且不大小写/空白折叠 |
 | D18 | legacy fallback 迁移姿态 | 审核单新增，待用户逐项确认 | 建议永久 bounded fallback + 非阻断迁移提示；不得冒充完整配置模式 |
 
-高层路线裁决不等于对 D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 等细部设计的逐项批准。实施前必须由用户按审核单确认这些细部语义，或明确要求再次审计/修订。
+第一批 D1/D4/D8/D9 已逐项批准；高层路线裁决仍不等于对 D5/D6/D10/D11/D12/D13/D14/D15/D16/D17/D18 等其余细部设计的批准。实施前必须由用户按审核单确认这些细部语义，或明确要求再次审计/修订。
 
 ## 13. 实施前置条件
 
