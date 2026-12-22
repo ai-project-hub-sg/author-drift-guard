@@ -29,7 +29,7 @@
 | 技术路线 D2 | **有条件接受** Python 3 标准库核心 | 需运行时探测（Windows `python3`/`python`/`py -3`）、UTF-8/BOM、安装期检查、缺失 fail-closed、CI 矩阵、核心单一来源 |
 | PR #2 处理 D3 | **不建议原样合并** | 除 CR 已列冲突外，PR #2 还有 env 自动应答绕过与"允许任意"提前退出两个缺陷；须先最小修正或保持 open 由 conformance 分支吸收 |
 | 范围 D7 | **建议拆出本 CR** | dispatcher / versioned installer / 安全卸载属部署可靠性，不是 §6 conformance 条款；拆为独立 CR，作为部署与 apd 集成前置 |
-| 测试矩阵 / 证据 | 方向正确，尚不构成证据 | 现有 PR #2 的"15/15 通过"依赖全局 `init.defaultBranch=main`（本机默认 14/15，且 T1 空转）；测试脚手架需先加固 |
+| 测试矩阵 / 证据 | 方向正确，尚不构成证据 | 现有 PR #2 的"15/15 通过"依赖 `init.defaultBranch` 配置（本机配置来源措辞勘误见 §8；隔离配置后 14/15，且 T1 空转）；测试脚手架需先加固 |
 | 事实基线 | 需修正 | CR §1.2 的 15/15 结论需注明环境依赖；§1.3 漏列 PR #2 两个缺陷；apd 迁移当前位于未提交 worktree，集成测试需固定 fixture |
 
 **一句话结论**：CR-0001 的规范判断（尤其 D1 与 D2 方向）基本正确，可作为实施基础；但存在若干规范语义留白、接口细节缺口、PR #2 定位不完整、测试环境依赖和范围过大问题。按本意见修订并满足 §4.3 merge-blocking 测试清单后，建议批准进入实施；G7 部署可靠性建议拆分为独立 CR。
@@ -50,17 +50,17 @@
 
 ### 1.2 必须修正的事实基线
 
-**F1：PR #2 的「15/15 通过」依赖全局 git 配置，且 T1 在默认环境下是空转。**
+**F1：PR #2 的「15/15 通过」依赖机器 git 配置，且 T1 在默认分支解析失败的环境下是空转。**（配置来源措辞勘误见 §8）
 
 复现命令与结果：
 
 ```text
-# 本机全局 init.defaultBranch 未设置（默认 master）
+# 隔离全局/系统配置后（未注入 init.defaultBranch=main，默认 master）
 sh tests/run-tests.sh
 → 通过 14 / 15；失败: T4 已在远端其他 ref 上的提交不重复受检
   原因：! [rejected] main -> main (non-fast-forward)
 
-# 仅注入 init.defaultBranch=main
+# 同样隔离后仅注入 init.defaultBranch=main
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=init.defaultBranch GIT_CONFIG_VALUE_0=main sh tests/run-tests.sh
 → 通过 15 / 15
 ```
@@ -68,7 +68,7 @@ GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=init.defaultBranch GIT_CONFIG_VALUE_0=main s
 根因：`new_sandbox` 用 `git init --bare remote.git` 创建远端，其 `HEAD` 指向不存在的 `refs/heads/master`；`other` 克隆时检出失败（`No commits yet on master...origin/master [gone]`），`commit_as` 在孤儿分支上提交，`git push origin HEAD:main` 因非 fast-forward 被拒。
 
 - T4：`git reset --hard origin/dev` 得到的是无父提交的孤儿提交，随后推 `main` 被远端拒绝，测试失败。
-- T1：`other` 的推送失败被 `>/dev/null 2>&1` 吞掉，所谓「平台 merge commit」从未到达远端；随后从 `origin/main` 拉新分支推送自然通过——**该用例在默认环境下没有真正验证平台 merge 不误报**。
+- T1：`other` 的推送失败被 `>/dev/null 2>&1` 吞掉，所谓「平台 merge commit」从未到达远端；随后从 `origin/main` 拉新分支推送自然通过——**该用例在未配置 `init.defaultBranch=main` 的隔离环境下没有真正验证平台 merge 不误报**。
 
 审计要求：
 
@@ -339,7 +339,7 @@ CR 方向正确（人类面板与入库事件分离、roster 例外仅写入 ros
 6. **配置契约能否同时满足 legacy 与 apd JSONL 且不制造多点失步？** 可以，但需补齐 §3.2 的规则（闭集 schema、legacy 无配置行为、配置模式策略优先级、roster 单一来源与多权威硬报错、格式映射 `identity-roster`+v1、自包含 schema 文档、缺失/损坏 fail-closed、`decision_ref` 指针）。否则有第二权威/陈旧指针风险；按上述条件可将风险限制在「陈旧指针 fail-closed」范围。
 7. **confirmation event 是否足以落入 decision_log 且默认满足防回泄？** 接近但需修订：disposition 固定四中文闭集值；增加 `confirmation_source`；reason 采集与脱敏；身份细节无条件省略（非默认）；给出 apd 表格型 decision_log 的字段映射/落库配方与测试；披露 tips 在改写/拒绝路径的间接指针风险并考虑省略旧 tips；clean pass/结构硬错不发事件。
 8. **dispatcher/installer 是否存在安全风险？** 存在，且现有 `install.sh -u` 无条件 `rm -rf` 与 `install.ps1` 静默打印已确认是现实危险；dispatcher 若不转发 `"$@"` 会破坏依赖 `$1/$2` 的 hook（如 ai-signature-guard），stdin 不转发或退出码吞噬同样破坏既有流程；迁移/卸载需备份、所有权 manifest、校验和、可回滚，不得递归删未知目录。建议拆 CR-0002 单独安全审核。
-9. **测试矩阵是否足以作为首个 implementation conformance 证据？** 矩阵方向正确但当前只是要求清单，不是证据；且 PR #2 的 15/15 在默认环境不可复现（14/15，T1 空转），说明脚手架环境固定与 fixture 断言是 merge-blocking。需按 §4.3 补全、生成逐条款测试 ID 与结果、固定环境矩阵、离线可复现、绑定 profile spec_sha256 与 mechanism 版本，并纳入负向用例与 apd 固定 fixture。
+9. **测试矩阵是否足以作为首个 implementation conformance 证据？** 矩阵方向正确但当前只是要求清单，不是证据；且 PR #2 的 15/15 在隔离全局/系统 Git 配置后不可复现（14/15，T1 空转），说明脚手架环境固定与 fixture 断言是 merge-blocking。需按 §4.3 补全、生成逐条款测试 ID 与结果、固定环境矩阵、离线可复现、绑定 profile spec_sha256 与 mechanism 版本，并纳入负向用例与 apd 固定 fixture。
 10. **哪些内容应拆出本 CR？** G7（dispatcher/versioned installer/安全卸载/CRLF 防护/installer 测试）拆为 CR-0002；Slice 0 PR #2 口径收口作为前置；上游澄清作为并行事项；CR-0001 聚焦 §6 语义 + 三项接口 artifact + 测试/证据 + apd fixture 集成。
 
 ---
@@ -379,3 +379,19 @@ git status：上述变更位于 feat/contract-v2-consumer 的未提交工作区
 ## 7. 审计意见效力
 
 本文件是审计意见，不是实施批准，也不是对上游协议的解释裁决。CR-0001 §12 的决策点与本文 §3/§4 的条件是否采纳、由谁实施、何时实施，仍由用户按本仓库变更控制决定；任何 push、PR、issue 评论、合并或远端设置变更需另行明确授权。
+
+---
+
+## 8. 后补勘误（2026-12-22）
+
+### F1 的配置来源措辞修正
+
+本审计 §1.2 将 PR #2 测试结果描述为“依赖全局 `init.defaultBranch=main`”。2026-12-22 复核后应更准确地表述为：**测试依赖 `init.defaultBranch` 配置来源；本机该值来自系统级 Git 配置，不是 user-global 配置。**
+
+复核结果：
+
+- 本机普通执行 PR #2 测试为 15/15，因为系统级配置设置了 `init.defaultBranch=main`；
+- 隔离全局与系统 Git 配置后复跑为 14/15，T4 失败；
+- T1 空转根因不变。
+
+因此，F1 的核心结论不变且仍然成立：PR #2 的测试脚手架依赖机器 Git 配置，不能作为可复现证据；测试必须显式固定初始分支并隔离全局/系统配置。本勘误只修正配置来源措辞，不改变原审计裁决。

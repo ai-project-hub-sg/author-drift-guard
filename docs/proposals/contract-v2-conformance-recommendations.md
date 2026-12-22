@@ -2,18 +2,31 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 审计用推荐简报 / non-authoritative |
+| 状态 | 历史审计推荐简报 / non-authoritative / 部分推荐已被 2026-12-22 用户裁决取代 |
 | 日期 | 2026-12-19 |
 | 权威提案 | [CR-0001](../changes/CR-0001-contract-v2-conformance.md) |
 | 用途 | 给审计 agent 快速理解推荐路线、重点质疑点与可接受裁决 |
 
 > 本文不是第二份需求权威。若本文与 CR-0001 冲突，以 CR-0001 为准；若 CR-0001 与 upstream profile spec 冲突，以 profile spec 为准并反馈上游。
 
-## 1. 一句话推荐
+## 0. 后续裁决状态（2026-12-22）
+
+本文是审计前的历史推荐简报，不再作为当前执行口径。用户已在 [2026-12-22 推进路线裁决](../decisions/2026-12-22-contract-v2-route.md) 中定案：
+
+- D2（Python 核心）：接受；
+- D3（PR #2 处理）：**不原样合并，作为 partial/reference 吸收**，取代本文“修正后先合并”的旧推荐；
+- D7（hook composition / installer）：**拆为 CR-0002**，取代本文“纳入 CR-0001 同轮解决”的旧推荐；
+- 当前仅授权文档修订，未授权编码、push、merge、评论 issue 或修改其他仓库。
+
+下文保留为审计时推荐意见的历史记录；如与修订后 CR-0001 或裁决记录冲突，以后者为准。
+
+## 1. 一句话推荐（历史版本）
 
 把 PR #2 作为 partial baseline 收口，然后用一个新 implementation conformance 分支完成 issue #3：采用 Python 标准库核心 + 薄 pre-push shim，显式机器配置兼容 legacy AGENTS 与 JSONL roster，输出防回泄的 confirmation event，并同轮解决 hook chain / installer 安全问题，最终以条款级测试矩阵和 `ai-project-discovery` 集成证据回报。
 
-## 2. 推荐裁决表
+> 2026-12-22 裁决后，本段中的“PR #2 收口方式”和“同轮解决 hook chain / installer”两句已过时：PR #2 不原样合并，只作 reference；完整部署可靠性拆入 CR-0002。
+
+## 2. 审计时推荐裁决表（历史记录）
 
 | id | 推荐裁决 | 置信度 | 理由 | 审计时应挑战什么 |
 |---|---|---:|---|---|
@@ -25,7 +38,7 @@
 | D6 | 完整 conformance 前不声明 stable conforming release | 高 | 避免把 partial implementation 误标为协议合规 | 版本号是否必须立即引入以支撑 mechanism identifier |
 | D7 | hook composition 纳入本 CR | 中高 | 两个 guard 竞争同一 `pre-push` 是现实 blocker；不解决则首个集成对象无法确定执法链 | 是否范围过大；是否应拆成独立 CR，但作为落地前置依赖 |
 
-## 3. 推荐实施切片
+## 3. 审计时推荐实施切片（历史记录）
 
 ### Slice 0：口径收口
 

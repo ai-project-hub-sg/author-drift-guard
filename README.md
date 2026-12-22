@@ -13,6 +13,18 @@
 
 只查 **author**，不查 committer（rebase/cherry-pick 天然改写 committer，查了会误报）。
 
+## contract v2 治理文档链（在途）
+
+当前仓库正在评估/推进 `git-identity-governance` contract v2 conformance。阅读顺序：
+
+1. [2026-12-22 推进路线裁决](docs/decisions/2026-12-22-contract-v2-route.md)：哪些路线已定案、哪些事仍未授权；
+2. [CR-0001](docs/changes/CR-0001-contract-v2-conformance.md)：核心行为、接口与验证设计修订草案；
+3. [CR-0002](docs/changes/CR-0002-deployment-reliability.md)：installer 安全、dispatcher 与部署可靠性拆分草案；
+4. [用户阅读指南](docs/guides/reading-cr-proposal-audit.md)：如何读懂 CR/推荐/审计/决策记录；
+5. [治理文档写作规范](docs/guides/writing-readable-governance-docs.md)：后续修订这些文档时应遵守的写法。
+
+这些文档不构成编码、push、merge、评论 issue 或修改其他仓库的授权。
+
 ## 安装
 
 ```powershell
@@ -38,7 +50,7 @@ Git Bash / Linux / macOS 用 `./install.sh`（`-r <repo>` / `-u` 卸载）。
 ## 手动等价操作（不用脚本时）
 
 ```powershell
-mklink /J "%USERPROFILE%\.agents\skills\author-drift-guard" "E:\github\author-drift-guard\skill\author-drift-guard"
+mklink /J "%USERPROFILE%\.agents\skills\author-drift-guard" "<本项目路径>\skill\author-drift-guard"
 copy hooks\pre-push <repo>\.git\hooks\pre-push
 ```
 
