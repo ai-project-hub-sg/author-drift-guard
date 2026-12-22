@@ -2,36 +2,37 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 修订草案 / 高层路线已批准，细部设计待审核，实施未授权 |
+| 状态 | 细部语义已批准 / 实施未授权 / schema 接口待冻结 / 上游澄清项仍存在 |
 | 日期 | 2026-12-22（初稿 2026-12-19） |
 | 来源 issue | [author-drift-guard#3](https://github.com/ai-project-hub-sg/author-drift-guard/issues/3)（normative 需求）；[author-drift-guard#4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)（推进路线） |
 | 取代/关联 | #1 已被 #3 取代；PR #2 是 §6.1/6.2 方向的 partial/reference 实现；dispatcher/versioned installer 拆为 [CR-0002](CR-0002-deployment-reliability.md) |
 | 变更类型 | 行为语义、实现架构、对接接口、验证体系 |
-| 审核门 | 高层路线已通过用户裁决；**修订草案细部设计仍待用户审核，实施审核门未打开** |
+| 审核门 | 高层路线与 CR-0001 细部语义已通过用户裁决；**实施审核门仍未打开** |
 | 审计意见 | [CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)（2026-12-19 原审计：“修订后批准”；不是对本修订草案的复审） |
 | 用户裁决 | [2026-12-22 contract v2 推进路线裁决](../decisions/2026-12-22-contract-v2-route.md) |
-| 细部审核单 | [CR-0001 细部设计决策审核单](CR-0001-detail-decision-review.md)（逐项确认入口） |
+| 细部审核单 | [CR-0001 细部设计决策审核单](CR-0001-detail-decision-review.md)（逐项确认记录） |
 | 当前授权 | 仅授权修订本文档、README 和相关决策链表述；**不授权编码、push、merge、评论 issue 或修改其他仓库** |
 
 ## 0. 一分钟速览
 
 本 CR 目标：把 `author-drift-guard` 改造成 `git-identity-governance` v1.0.0 §6 的候选合规实现（最终认可属协议侧评审）。
 
-阅读提示：本节略超默认 3 分钟预算，因为本轮新增的身份模型边界必须与三项待决策同屏；只想判断能否实施，读最后一段和 §12。
+阅读提示：本节略超默认 3 分钟预算，因为身份模型边界、已完成细部裁决和剩余授权门必须同屏；只想判断能否实施，读最后一段和 §12。
 
 用户已拍板的高层路线：接受 issue #4 独立推进；采用 Python 3 标准库核心 + 薄 shell shim，Python 缺失必须 fail-closed；PR #2 不原样合并，只作 partial/reference；dispatcher/versioned installer 拆入 CR-0002，installer 危险删除/覆盖先做窄范围 hotfix。
 
-细部审核进度：第一批 D1/D4/D8/D9 已按推荐 A 裁决——roster 内身份不免 baseline、baseline 取最近有效 push tip 作者集合、roster 推荐 JSONL 且 `AGENTS.md` 仅 legacy/迁移兼容、不增加“本机自述身份”检查层。其余 11 项仍待逐项确认，包括 config/event schema、legacy policy 扩展、扫描降级与 worktree 权威快照。工具核心仍是 git config + roster + baseline 的漂移检测，不能证明物理设备。细节见 §5，裁决状态见 §12。
+细部审核进度：15 个细部决策点已全部按推荐 A 裁决；这冻结的是用户可见语义和边界，不等于每个 schema 字段名已经最终冻结。
 
-后续三项决定（均不要求现在写代码）：
+核心口径：roster 内身份不免 baseline；baseline 取最近有效 push tip 作者集合；roster 推荐 JSONL 且 `AGENTS.md` 仅 legacy/迁移兼容；不增加“本机自述身份”检查层；严格配置/JSONL schema；保守扫描降级；当前 worktree 权威快照；事件严格去身份化；完整证据前只用 `0.x` / pre-conformance。工具核心仍是 git config + roster + baseline 的漂移检测，不能证明物理设备。细节见 §5，裁决状态见 §12。
 
-1. **细部语义：继续按 [细部设计决策审核单](CR-0001-detail-decision-review.md) 逐项确认**，不再把 15 个细部问题打包成一句“批准”。第一批 D1/D4/D8/D9 已完成；推荐下一批确认 D5/D10/D11/D12；代价=逐项阅读边界例子；未答复默认不实施。
-2. **CR-0002 边界：确认还是再拆分？** 推荐确认；代价=后续 installer 热修与部署设计工作量；未答复默认不实施。
-3. **文档审核后：授权 push/开 PR 还是继续本地保留？** 推荐单独授权；代价=进入远端评审维护；未答复默认只留本地分支。
+后续两项决定（均不要求现在写代码）：
 
-可复制第二批前半回复：`D5=A，D10=A，D11=A，D12=A`。
+1. **CR-0002 边界：确认还是再拆分？** 推荐确认；代价=后续 installer 热修与部署设计工作量；未答复默认不实施。
+2. **文档审核后：授权 push/开 PR 还是继续本地保留？** 推荐单独授权；代价=进入远端评审维护；未答复默认只留本地分支。
 
-本 CR 不授权写代码。若细部设计逐项获批且用户另行授权实施，先做 installer 安全 hotfix（只止血）和接口冻结 slice（先把机制/config/event 格式定下来）。
+可复制回复：`确认 CR-0002 边界；暂不授权 push`。
+
+CR-0001 细部语义已逐项获批，但这仍不授权写代码。若用户另行授权实施，先做 installer 安全 hotfix（只止血）和接口冻结 slice（先把机制/config/event 格式定下来）。
 
 ## 1. 背景与事实基线
 
@@ -256,7 +257,7 @@ tests/
 - 仅执行 legacy 适用的结构检查（约束区/legacy 块 email hygiene、roster 行语法、roster 单一性）；
 - 不执行 repo-local 硬检查，不读取外部 JSONL roster；
 - legacy 模式不是完整 profile 配置模式，必须在文档和 coverage 中明确边界；
-- 是否每次 push 输出非阻断迁移提示属于 D18 待确认细部；审核单推荐输出简短提示，但不得把提示本身变成阻断或隐蔽绕过面。
+- legacy 模式每次 push 输出简短的非阻断迁移提示；提示本身不得变成阻断，也不得通过隐藏开关或环境变量静默关闭。
 
 权威快照来源：初版读取 hook 执行时的当前 worktree 文件，而不是逐个待推 tip 中的 blob。这与 legacy 行为兼容，也避免多 ref push 中不同分支配置冲突；代价是未提交的配置/roster 修改会影响本次判定。项目治理层仍应要求 roster/decision_log 修改入库，但本 hook 不把“该修改已包含在待推 commit”作为机器前置条件。此边界必须写入 coverage；若上游或后续评审要求以 tip blob 为权威，应另开变更。
 
@@ -280,7 +281,7 @@ tests/
 4. `_meta.format` 必须是字符串 `identity-roster`；`_meta.version` 必须是数字 `1`；`authority` 与 `mutation_policy` 必须为非空字符串。四键均必填，且不得重复 JSON 字段。`authority`/`mutation_policy` 是给人和项目治理审计使用的显式声明，不是 hook 机器 adjudicate 的枚举；hook 只检查存在性、类型与非空，不判断自然语言内容是否充分。
 5. 数据行必须是对象，字段闭集：`name`（必填）、`email`（必填）、`context`（可选）、`added`（可选）。
 6. 数据行不得含 `_meta`；未知字段、缺必填字段、重复 JSON 字段、非对象行均为格式错误。`name`/`email` 必须为非空字符串，`context`/`added` 若存在必须为字符串。
-7. 不允许空行。这里仍需随 D10 明确“空行”的精确定义：审核单推荐将最后一行末尾的单个 LF/CRLF 视为正常行结束符，而不是空行；连续空行或 whitespace-only 行视为硬错误。
+7. 不允许空行。最后一行末尾的单个 LF/CRLF 视为正常行结束符，而不是空行；连续空行或 whitespace-only 行视为硬错误。
 8. `name + email` 对不得重复。
 9. `email` 必须匹配保守 email 形：`^[^@\s]+@[^@\s]+$`。
 10. 文件缺失、不可读、非 JSON、首行非 `_meta`、未知 format/version、数据行含 `_meta`、重复 JSON 字段、重复条目、非法 email、空行均硬报错。
@@ -618,7 +619,9 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 - `transition_state=true` 放行但提示；
 - `per-commit-c` / `equivalent` 跳过 repo-local 检查；
 - legacy 无配置跳过 repo-local 检查；
-- JSONL 全部格式错误用例：非 JSON、空行、缺 `_meta`、错误 format/version、未知字段、缺必填、重复行/重复 JSON 字段、坏 email、数据行含 `_meta`、文件缺失、UTF-8 BOM 兼容；
+- legacy 无配置迁移提示为非阻断输出，且不改变执法结果；
+- JSONL 精确匹配用例：大小写差异不匹配、内部空白差异不匹配；legacy email-only 条目按 email 匹配任意 name；
+- JSONL 全部格式错误用例：非 JSON、空行、缺 `_meta`、错误 format/version、未知字段、缺必填、重复行/重复 JSON 字段、坏 email、数据行含 `_meta`、文件缺失、UTF-8 BOM 兼容；另含尾部单个 LF/CRLF 合法、连续尾换行硬失败的边界用例；
 - 配置自身坏 JSON/未知字段/未知 version/重复字段/绝对路径或 `..` 路径硬失败；
 - worktree 权威快照语义固定测试：未提交配置/roster 修改会影响本次判定，且 coverage 中必须有对应声明；
 - 未声明 roster 时 AGENTS roster 行硬失败；
@@ -711,34 +714,34 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 
 逐项边界例子、推荐选项和推荐原因见 [CR-0001 细部设计决策审核单](CR-0001-detail-decision-review.md)。
 
-| id | 决策点 | 当前状态 | 结论/建议 |
+| id | 决策点 | 当前状态 | 结论 |
 |---|---|---|---|
 | D1 | roster 内身份是否免 baseline | 用户已裁决（2026-12-22 第一批） | **不免**；`allow_any` 也不免 baseline |
 | D2 | 是否接受 Python 3 标准库依赖 | 用户已裁决 | **接受**；Python 3 是硬依赖，缺失 fail-closed |
 | D3 | PR #2 处理 | 用户已裁决 | **不原样合并**；作为 partial/reference 吸收 |
 | D4 | baseline 粒度 | 用户已裁决（2026-12-22 第一批）；上游待澄清 | 最近有效 push tip 作者集合；上游澄清后必要时调整 |
-| D5 | 配置文件形态 | 修订草案建议，待用户逐项确认 | 根级 `author-drift-guard.json` + legacy fallback；配置只是机器指针 |
-| D6 | 版本策略 | 修订草案建议，待用户逐项确认 | SemVer；完整证据前使用 `0.x` / pre-conformance，不宣称 stable conforming |
+| D5 | 配置文件形态 | 用户已裁决（2026-12-22 细部审核） | 根级 `author-drift-guard.json` + 严格 schema + legacy fallback；配置只是机器接口/指针 |
+| D6 | 版本策略 | 用户已裁决（2026-12-22 细部审核） | SemVer；完整证据前使用 `0.x` / pre-conformance，不宣称 stable conforming |
 | D7 | hook composition / installer | 用户已裁决 | 拆出本 CR；完整部署可靠性归 CR-0002，installer 安全 hotfix 独立先行 |
 | D8 | roster 推荐权威位置 | 用户已裁决（2026-12-22 第一批） | 配置模式推荐机器可读 JSONL；`AGENTS.md` roster 仅作 legacy/迁移兼容 |
 | D9 | 是否增加 device-local push policy | 用户已裁决（2026-12-22 第一批） | 不增加自述式本机身份层；核心为 config + roster + baseline，设备认证/绑定为非目标 |
-| D10 | JSONL roster schema 严格程度 | 审核单新增，待用户逐项确认 | 建议严格闭集 schema；明确正常尾换行不是空行，连续/空白行硬失败 |
-| D11 | legacy policy 扩展是否保留 | 审核单新增，待用户逐项确认；上游待澄清 | 建议保留三枚举，但 `allow_any`/`require_unify` 不得跳过 baseline/结构检查 |
-| D12 | identity mechanism 检查矩阵 | 审核单新增，待用户逐项确认 | 建议按 `repo-local-config` / `per-commit-c` / `equivalent` 分别机器检查或治理取证 |
-| D13 | 约束区与 legacy 块扫描范围 | 审核单新增，待用户逐项确认 | 建议扫描 CONSTRAINTS 区块 + legacy 身份约定块，不扫全文 |
-| D14 | 扫描范围与降级规则 | 审核单新增，待用户逐项确认 | 建议不确定时人为确认或 fail-closed；deletion-only 不触发 |
-| D15 | 配置/roster 权威快照 | 审核单新增，待用户逐项确认 | 建议初版取 hook 执行时当前 worktree，并公开未提交修改会影响判定的边界 |
-| D16 | confirmation event 隐私与字段闭集 | 审核单新增，待用户逐项确认 | 建议入库事件去身份化，阻断路径默认省略 tips，reason 必须脱敏 |
-| D17 | 身份匹配严格程度 | 审核单新增，待用户逐项确认 | 建议 JSONL 完整身份精确匹配；legacy email-only 仅作兼容且不大小写/空白折叠 |
-| D18 | legacy fallback 迁移姿态 | 审核单新增，待用户逐项确认 | 建议永久 bounded fallback + 非阻断迁移提示；不得冒充完整配置模式 |
+| D10 | JSONL roster schema 严格程度 | 用户已裁决（2026-12-22 细部审核） | 严格闭集 schema；正常尾换行不是空行，连续/空白行硬失败 |
+| D11 | legacy policy 扩展是否保留 | 用户已裁决（2026-12-22 细部审核）；上游待澄清 | 保留三枚举，但 `allow_any`/`require_unify` 不得跳过 baseline/结构检查 |
+| D12 | identity mechanism 检查矩阵 | 用户已裁决（2026-12-22 细部审核） | 按 `repo-local-config` / `per-commit-c` / `equivalent` 分别机器检查或治理取证 |
+| D13 | 约束区与 legacy 块扫描范围 | 用户已裁决（2026-12-22 细部审核） | 扫描 CONSTRAINTS 区块 + legacy 身份约定块，不扫全文 |
+| D14 | 扫描范围与降级规则 | 用户已裁决（2026-12-22 细部审核） | 不确定时人为确认或 fail-closed；deletion-only 不触发 |
+| D15 | 配置/roster 权威快照 | 用户已裁决（2026-12-22 细部审核） | 初版取 hook 执行时当前 worktree，并公开未提交修改会影响判定的边界 |
+| D16 | confirmation event 隐私与字段闭集 | 用户已裁决（2026-12-22 细部审核） | 入库事件去身份化，阻断路径默认省略 tips，reason 必须脱敏 |
+| D17 | 身份匹配严格程度 | 用户已裁决（2026-12-22 细部审核） | JSONL 完整身份精确匹配；legacy email-only 仅作兼容且不大小写/空白折叠 |
+| D18 | legacy fallback 迁移姿态 | 用户已裁决（2026-12-22 细部审核） | 永久 bounded fallback + 非阻断迁移提示；不得冒充完整配置模式 |
 
-第一批 D1/D4/D8/D9 已逐项批准；高层路线裁决仍不等于对 D5/D6/D10/D11/D12/D13/D14/D15/D16/D17/D18 等其余细部设计的批准。实施前必须由用户按审核单确认这些细部语义，或明确要求再次审计/修订。
+D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准。该批准只冻结 CR-0001 细部设计基线，不构成编码授权；D4 的 baseline 精确粒度和 D11 的 legacy policy 扩展仍待上游澄清，若上游结论冲突，必须走变更控制调整。
 
 ## 13. 实施前置条件
 
 实施前必须满足：
 
-1. 用户先确认本修订草案的细部设计（或明确要求再次修订/审计），再明确授权进入对应实现 slice；本文件不构成编码授权。
+1. 用户已确认本修订设计的细部语义；进入任何实现 slice 仍需用户另行明确授权，本文件不构成编码授权。
 2. 接口 slice 先行评审，不在未冻结 schema 前写完整核心逻辑。
 3. 测试脚手架必须先隔离全局/系统 git 配置并固定初始分支。
 4. PR #2 只作为 reference；不得把 `AUTHOR_DRIFT_GUARD_ANSWER`、roster 免 baseline、`allow_any` 提前退出带入新实现。
@@ -766,17 +769,16 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 | mechanism descriptor、版本单一来源、conformance 报告、coverage boundary | §5.2、§7、§9；§8 接口与证据用例 |
 | dispatcher/versioned installer 范围过大 | 拆为 [CR-0002](CR-0002-deployment-reliability.md)；§5.11 只保留边界 |
 
-当前剩余的审核重点不再是“是否重审计整份 CR”，而是：
+当前剩余的审核重点不再是“CR-0001 细部语义是否批准”，而是：
 
-1. 本修订是否准确吸收审计意见；
-2. 接口 slice 的 schema/artifact 是否足够冻结；
-3. Python 硬依赖和阻断路径 tips 省略这两个取舍是否接受；
-4. 上游澄清结果是否需要调整 baseline 与 `allow_any` 语义；
-5. roster 权威位置与“不能证明物理设备”的边界是否表述准确；
-6. CR-0002 与 installer hotfix 的边界是否避免重复设计。
+1. 接口 slice 的 schema/artifact 是否准确落实已批准语义并足够冻结；
+2. 实现评审是否准确吸收审计意见，且不重新引入 PR #2 的绕过语义；
+3. 上游澄清结果是否需要调整 baseline 与 `allow_any` / `require_unify` 语义；
+4. CR-0002 与 installer hotfix 的边界是否避免重复设计；
+5. 重新复审时是否发现本修订仍未覆盖的 contract v2 要求。
 
 ## 15. 结论摘要
 
-高层路线已经定案：以 Python 核心实现完整 conformance；PR #2 只作为 partial/reference 吸收；installer 安全 hotfix 独立先行；完整部署可靠性拆入 CR-0002。修订草案建议在此路线下以机器可读 JSONL 作为配置模式推荐 roster 形态、把 `AGENTS.md` legacy lines 限定为迁移兼容，使用显式机器配置和结构化 confirmation event 对接 decision_log，并以条款级测试矩阵和固定 fixture 证据回报 issue #3。git config、roster、baseline 只构成漂移检测与留痕，不构成设备或作者认证。
+高层路线和 CR-0001 细部语义均已定案：以 Python 核心实现完整 conformance；PR #2 只作为 partial/reference 吸收；installer 安全 hotfix 独立先行；完整部署可靠性拆入 CR-0002。设计基线采用机器可读 JSONL 作为配置模式推荐 roster 形态、把 `AGENTS.md` legacy lines 限定为迁移兼容，使用显式机器配置和结构化 confirmation event 对接 decision_log，并以条款级测试矩阵和固定 fixture 证据回报 issue #3。git config、roster、baseline 只构成漂移检测与留痕，不构成设备或作者认证。
 
-本文档当前只代表**高层路线已获用户认可、细部设计已形成修订草案**；不代表细部设计已逐项批准，也不代表实施、push、merge、issue 评论或跨仓库修改已经授权。
+本文档当前代表**高层路线与 CR-0001 细部语义均已获用户批准**；不代表每个 schema artifact 已最终冻结，也不代表实施、push、merge、issue 评论或跨仓库修改已经授权。
