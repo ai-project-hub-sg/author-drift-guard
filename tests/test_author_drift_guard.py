@@ -146,6 +146,14 @@ class GuardTestCase(unittest.TestCase):
             check=False,
         )
 
+    def run_core_confirm(self, repo, input_text, disposition, reason, remote="origin", url=""):
+        return self.run_cmd(
+            [sys.executable, str(CORE), "confirm", remote, url, disposition, reason],
+            cwd=repo,
+            input_text=input_text,
+            check=False,
+        )
+
     def scan_json(self, proc):
         self.assertEqual("", proc.stderr, "scan stderr should be empty")
         return json.loads(proc.stdout)
@@ -336,6 +344,47 @@ class InterfaceUnitTests(GuardTestCase):
         encoded_event = json.dumps(event, ensure_ascii=False)
         self.assertNotIn("Bad User", encoded_event)
         self.assertNotIn("bad@example.com", encoded_event)
+
+    def test_agent_mediated_confirm_command_emits_sanitized_event(self):
+        repo = self.init_repo()
+        self.git(repo, "remote", "add", "origin", (self.tmp / "agent-confirm-remote.git").as_posix())
+        sha = self.commit_file(
+            repo,
+            "f.txt",
+            "one\n",
+            "one",
+            author=("Bad User", "bad@example.com"),
+        )
+        proc = self.run_core_confirm(
+            repo,
+            self.scan_input(sha),
+            "本次不推",
+            "确认 Bad User <bad@example.com> 是误提交",
+        )
+        self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
+        self.assertIn("BEGIN AUTHOR_DRIFT_GUARD_CONFIRMATION_EVENT", proc.stderr)
+        body = proc.stderr.split("-----BEGIN AUTHOR_DRIFT_GUARD_CONFIRMATION_EVENT-----", 1)[1]
+        body = body.split("-----END AUTHOR_DRIFT_GUARD_CONFIRMATION_EVENT-----", 1)[0]
+        event = json.loads(body)
+        self.assertEqual("agent-mediated", event["confirmation_source"])
+        self.assertEqual("本次不推", event["disposition"])
+        self.assertFalse(event["commit_scope"]["tips_included"])
+        self.assertNotIn("tips", event["commit_scope"])
+        encoded = json.dumps(event, ensure_ascii=False)
+        self.assertNotIn("Bad User", encoded)
+        self.assertNotIn("bad@example.com", encoded)
+        self.assertTrue(event["reason_sanitized"])
+
+        invalid = self.run_core_confirm(repo, self.scan_input(sha), "bad disposition", "确认")
+        self.assertEqual(64, invalid.returncode)
+        self.assertNotIn("BEGIN AUTHOR_DRIFT_GUARD_CONFIRMATION_EVENT", invalid.stderr)
+
+        clean_repo = self.init_repo("repo-clean-confirm")
+        self.git(clean_repo, "remote", "add", "origin", (self.tmp / "agent-clean-remote.git").as_posix())
+        clean_sha = self.commit_file(clean_repo, "clean.txt", "clean\n", "clean")
+        clean = self.run_core_confirm(clean_repo, self.scan_input(clean_sha), "本次不推", "确认")
+        self.assertEqual(2, clean.returncode)
+        self.assertNotIn("BEGIN AUTHOR_DRIFT_GUARD_CONFIRMATION_EVENT", clean.stderr)
 
     def test_production_core_has_no_env_answer_bypass(self):
         source = CORE.read_text(encoding="utf-8")

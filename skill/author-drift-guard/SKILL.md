@@ -77,6 +77,14 @@ stdin 使用 pre-push 格式：
 
 如果目标仓库尚未安装 hook/payload，agent 只能做行为层提醒，不能声称有机器强制保障。不要通过环境变量自动应答；生产实现没有也不得有 `AUTHOR_DRIFT_GUARD_ANSWER` 类绕过面。
 
+当 scan 命中后，agent 必须先向用户展示终端细节并获得明确处置与理由；只有在用户已经作出选择后，才可调用核心的 `confirm` 子命令生成 `agent-mediated` confirmation event：
+
+```bash
+python hooks/author_drift_guard.py confirm <remote> <url> <disposition> <reason>
+```
+
+`confirm` 使用与 scan/check 相同的 pre-push stdin，输出固定 BEGIN/END 事件块；它不是自动应答接口，不得在用户未明确选择前调用，也不得用来替代 hook 的 interactive-tty 确认。没有 URL 时 `<url>` 传空字符串。
+
 ## 命中后的四条处置闭集
 
 命中名单门或 baseline 门时，**不得直接 push**。向用户呈现终端细节，并让用户明确选择：

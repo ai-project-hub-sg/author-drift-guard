@@ -396,8 +396,9 @@ def constraint_regions(lines: List[str], relpath: str) -> Tuple[List[Tuple[int, 
     begin_lines = [i for i, line in enumerate(lines, 1) if "CONSTRAINTS:BEGIN" in line]
     end_lines = [i for i, line in enumerate(lines, 1) if "CONSTRAINTS:END" in line]
     errors = []
-    if begin_lines or end_lines:
-        regions = []
+    constraint_lines = []
+    has_markers = bool(begin_lines or end_lines)
+    if has_markers:
         in_block = False
         for lineno, line in enumerate(lines, 1):
             has_begin = "CONSTRAINTS:BEGIN" in line
@@ -409,15 +410,13 @@ def constraint_regions(lines: List[str], relpath: str) -> Tuple[List[Tuple[int, 
             if has_begin and not in_block:
                 in_block = True
             if in_block:
-                regions.append((lineno, line))
+                constraint_lines.append((lineno, line))
             if has_end and in_block:
                 in_block = False
         if in_block:
             errors.append("%s CONSTRAINTS:BEGIN 未闭合" % relpath)
-        return regions, errors, True
 
-    regions = []
-    seen = set()
+    legacy_lines = []
     for idx, line in enumerate(lines):
         if "贡献者身份约定" not in line and "Author Identity Policy" not in line:
             continue
@@ -429,11 +428,15 @@ def constraint_regions(lines: List[str], relpath: str) -> Tuple[List[Tuple[int, 
         while j < len(lines) and lines[j].lstrip().startswith(">"):
             block_lines.append((j + 1, lines[j]))
             j += 1
-        for item in block_lines:
-            if item[0] not in seen:
-                regions.append(item)
-                seen.add(item[0])
-    return regions, errors, False
+        legacy_lines.extend(block_lines)
+
+    regions = []
+    seen = set()
+    for item in sorted(constraint_lines + legacy_lines, key=lambda entry: entry[0]):
+        if item[0] not in seen:
+            regions.append(item)
+            seen.add(item[0])
+    return regions, errors, has_markers
 
 
 def unquote_line(line: str) -> str:
@@ -649,7 +652,11 @@ def parse_push_updates(input_text: str) -> List[PushUpdate]:
         parts = line.split()
         if len(parts) != 4:
             raise RuntimeFailure("pre-push stdin 第 %d 行格式非法" % lineno)
-        updates.append(PushUpdate(*parts))
+        local_ref, local_sha, remote_ref, remote_sha = parts
+        for label, oid in (("local", local_sha), ("remote", remote_sha)):
+            if len(oid) not in ZERO_LENGTHS or not re.match(r"^[0-9a-f]+$", oid):
+                raise RuntimeFailure("pre-push stdin 第 %d 行 %s object id 非法" % (lineno, label))
+        updates.append(PushUpdate(local_ref, local_sha, remote_ref, remote_sha))
     return updates
 
 
@@ -755,6 +762,33 @@ def resolve_remote(root: Path, remote_arg: str, url_arg: str) -> Tuple[Optional[
     return None, True
 
 
+def default_tracking_ref(remote_name: str, remote_ref: str) -> Optional[str]:
+    prefix = "refs/heads/"
+    if not remote_ref.startswith(prefix):
+        return None
+    branch = remote_ref[len(prefix):]
+    if not branch:
+        return None
+    return "refs/remotes/%s/%s" % (remote_name, branch)
+
+
+def remote_tracking_view_mismatch(root: Path, remote_name: Optional[str], updates: List[PushUpdate]) -> bool:
+    if not remote_name:
+        return False
+    for update in updates:
+        tracking = default_tracking_ref(remote_name, update.remote_ref)
+        if tracking is None:
+            continue
+        proc = run_git(root, ["rev-parse", "--verify", tracking], allow_failure=True)
+        tracking_sha = text_of(proc.stdout).strip() if proc.returncode == 0 else ""
+        if is_zero_oid(update.remote_sha):
+            if tracking_sha:
+                return True
+        elif not tracking_sha or tracking_sha.lower() != update.remote_sha.lower():
+            return True
+    return False
+
+
 def collect_commit_tips(root: Path, updates: List[PushUpdate]) -> Tuple[List[str], List[str], List[str]]:
     tips = []
     event_tips = []
@@ -763,8 +797,11 @@ def collect_commit_tips(root: Path, updates: List[PushUpdate]) -> Tuple[List[str
         if is_zero_oid(update.local_sha):
             continue
         commit = peel_to_commit(root, update.local_sha)
-        refs.append(update.remote_ref or update.local_ref)
-        event_tips.append(update.local_sha)
+        ref = update.remote_ref or update.local_ref
+        if ref not in refs:
+            refs.append(ref)
+        if update.local_sha not in event_tips:
+            event_tips.append(update.local_sha)
         if commit is not None and commit not in tips:
             tips.append(commit)
     return tips, refs, event_tips
@@ -881,7 +918,7 @@ def evaluate(root: Path, common_dir: Path, remote_arg: str, url_arg: str, input_
 
     remote_name, degraded_url_push = resolve_remote(root, remote_arg, url_arg)
     tips, refs, event_tips = collect_commit_tips(root, active_updates)
-    stale_view = False
+    stale_view = remote_tracking_view_mismatch(root, remote_name, active_updates)
     for update in active_updates:
         if is_zero_oid_for_length(update.remote_sha, hash_length):
             continue
@@ -978,7 +1015,12 @@ def sanitize_reason(reason: str, identities: Iterable[str]) -> Tuple[str, bool]:
     return sanitized, changed
 
 
-def make_event(result: ScanResult, mechanism: Mechanism, disposition: str, reason: str, reason_sanitized: bool) -> dict:
+def make_event(result: ScanResult, mechanism: Mechanism, disposition: str, reason: str, reason_sanitized: bool, confirmation_source: str = "interactive-tty") -> dict:
+    if confirmation_source not in ("interactive-tty", "agent-mediated", "test-env"):
+        raise RuntimeFailure("未知 confirmation_source：%s" % confirmation_source)
+    flagged = sorted(set(result.outside_roster) | set(result.baseline_mismatch))
+    reason, resanitized = sanitize_reason(reason, flagged)
+    reason_sanitized = bool(reason_sanitized or resanitized)
     commit_scope = {
         "new_commit_count": result.commit_count,
         "tips_included": disposition == "放行并留痕",
@@ -1004,7 +1046,7 @@ def make_event(result: ScanResult, mechanism: Mechanism, disposition: str, reaso
         "disposition": disposition,
         "reason": reason,
         "reason_sanitized": reason_sanitized,
-        "confirmation_source": "interactive-tty",
+        "confirmation_source": confirmation_source,
     }
 
 
@@ -1114,11 +1156,45 @@ def evaluate_from_cli(args) -> ScanResult:
     return evaluate(root, common, args.remote or "", args.url or "", read_stdin_text())
 
 
+def result_needs_confirmation(result: ScanResult) -> bool:
+    return bool(result.outside_roster or result.baseline_mismatch or ((result.degraded_url_push or result.degraded_stale_view) and result.commit_count))
+
+
 def command_scan(args) -> int:
     result = evaluate_from_cli(args)
     print_scan_json(result)
-    if result.outside_roster or result.baseline_mismatch or ((result.degraded_url_push or result.degraded_stale_view) and result.commit_count):
+    if result_needs_confirmation(result):
         return 2
+    return 0
+
+
+def command_confirm(args) -> int:
+    if args.disposition not in DISPOSITIONS.values():
+        print_err("disposition 必须是四条闭集之一")
+        return 64
+    if not args.reason.strip():
+        print_err("reason 必须非空")
+        return 64
+
+    result = evaluate_from_cli(args)
+    if not result.updates:
+        print_err("deletion-only/空输入不产生 confirmation event")
+        return 2
+    if result.config.policy == "require_unify" and result.outside_roster:
+        print_err("require_unify 政策硬阻断不是人为确认路径，不输出 confirmation event")
+        return 2
+    if not result_needs_confirmation(result):
+        print_err("扫描结果为 clean，无 confirmation event 可生成")
+        return 2
+
+    flagged = sorted(set(result.outside_roster) | set(result.baseline_mismatch))
+    reason, changed = sanitize_reason(args.reason.strip(), flagged)
+    if not reason.strip():
+        print_err("reason 脱敏后为空；请改写理由")
+        return 64
+    mechanism = load_mechanism()
+    event = make_event(result, mechanism, args.disposition, reason, changed, confirmation_source="agent-mediated")
+    emit_event(event)
     return 0
 
 
@@ -1140,7 +1216,7 @@ def command_check(args) -> int:
         print_err("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
         return 1
 
-    needs_confirmation = bool(result.outside_roster or result.baseline_mismatch or ((result.degraded_url_push or result.degraded_stale_view) and result.commit_count))
+    needs_confirmation = result_needs_confirmation(result)
     if not needs_confirmation:
         for warning in result.scan_warnings:
             print_err(warning)
@@ -1163,14 +1239,17 @@ def print_version() -> int:
 
 
 def usage() -> str:
-    return "usage: author_drift_guard.py --version | check <remote> <url> | scan <remote> <url>"
+    return "usage: author_drift_guard.py --version | check <remote> <url> | scan <remote> <url> | confirm <remote> <url> <disposition> <reason>"
 
 
 def main(argv: Sequence[str]) -> int:
     configure_stdio()
     if len(argv) >= 2 and argv[1] == "--version":
         return print_version()
-    if len(argv) < 2 or argv[1] not in ("check", "scan"):
+    if len(argv) < 2 or argv[1] not in ("check", "scan", "confirm"):
+        print_err(usage())
+        return 64
+    if argv[1] == "confirm" and len(argv) != 6:
         print_err(usage())
         return 64
 
@@ -1181,9 +1260,14 @@ def main(argv: Sequence[str]) -> int:
     args.command = argv[1]
     args.remote = argv[2] if len(argv) > 2 else ""
     args.url = argv[3] if len(argv) > 3 else ""
+    if args.command == "confirm":
+        args.disposition = argv[4]
+        args.reason = argv[5]
     try:
         if args.command == "scan":
             return command_scan(args)
+        if args.command == "confirm":
+            return command_confirm(args)
         return command_check(args)
     except StructuralError as exc:
         print_err("author-drift-guard 结构硬错误：%s" % exc.message)

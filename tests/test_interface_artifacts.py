@@ -142,6 +142,15 @@ class InterfaceArtifactTests(unittest.TestCase):
                 self.assertIn(test_id, doc)
         self.assertIn("当前不能宣称 candidate conformance", doc)
 
+    def test_conformance_matrix_test_references_exist(self):
+        doc = read_text(ROOT / "docs" / "conformance" / "git-identity-governance-v1.0.0.md")
+        referenced = sorted(set(re.findall(r"`(test_[A-Za-z0-9_]+)`", doc)))
+        test_source = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "tests").glob("test_*.py"))
+        self.assertGreater(len(referenced), 30)
+        for name in referenced:
+            with self.subTest(referenced_test=name):
+                self.assertIn("def %s(" % name, test_source)
+
     def test_markdown_links_and_fences(self):
         files = list((ROOT / "docs").rglob("*.md")) + [ROOT / "README.md"]
         for path in files:

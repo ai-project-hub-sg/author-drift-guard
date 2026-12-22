@@ -34,6 +34,15 @@ class ConformanceGapTests(GuardTestCase):
                 with self.assertRaises(adg.StructuralError):
                     adg.strict_json_loads(raw, "fixture")
 
+    def test_harness_isolates_git_configuration_and_initial_branch(self):
+        env = self.env()
+        self.assertEqual("1", env["GIT_CONFIG_NOSYSTEM"])
+        self.assertEqual(str(self.empty_gitconfig), env["GIT_CONFIG_GLOBAL"])
+        self.assertEqual(str(self.home), env["HOME"])
+        repo = self.init_repo("harness-meta-repo")
+        branch = self.git(repo, "symbolic-ref", "--short", "HEAD").stdout.strip()
+        self.assertEqual("main", branch)
+
     def test_reason_redacts_url_and_local_path_tokens(self):
         reason, changed = adg.sanitize_reason(
             r"see https://internal.example/x and C:\Users\bad\repo and /home/bad/repo",
@@ -44,6 +53,22 @@ class ConformanceGapTests(GuardTestCase):
         self.assertNotIn(r"C:\Users\bad\repo", reason)
         self.assertNotIn("/home/bad/repo", reason)
         self.assertIn("[path-or-url-redacted]", reason)
+
+    def test_tracking_ref_mismatch_degrades_to_confirmation(self):
+        repo, _ = self.repo_with_remote()
+        first = self.commit_file(repo, "f.txt", "one\n", "one")
+        self.git(repo, "push", "-u", "origin", "main")
+        second = self.commit_file(repo, "f.txt", "one\ntwo\n", "two")
+
+        correct = self.run_core_scan(repo, self.scan_input(second, first))
+        correct_payload = self.scan_json(correct)
+        self.assertEqual(0, correct.returncode, correct.stdout + correct.stderr)
+        self.assertFalse(correct_payload["degraded_stale_view"])
+
+        mismatched = self.run_core_scan(repo, self.scan_input(second, second))
+        mismatched_payload = self.scan_json(mismatched)
+        self.assertEqual(2, mismatched.returncode)
+        self.assertTrue(mismatched_payload["degraded_stale_view"])
 
     def test_per_commit_c_and_equivalent_skip_repo_local_hard_check(self):
         for mechanism in ("per-commit-c", "equivalent"):
@@ -96,6 +121,32 @@ class ConformanceGapTests(GuardTestCase):
                 write(repo / "AGENTS.md", text)
                 scan = adg.scan_identity_file(repo, "AGENTS.md")
                 self.assertTrue(scan.marker_errors, label)
+
+    def test_legacy_identity_block_outside_constraints_is_still_scanned(self):
+        repo = self.init_repo()
+        write(
+            repo / "AGENTS.md",
+            "<!-- CONSTRAINTS:BEGIN -->\n"
+            "<!-- CONSTRAINTS:END -->\n\n"
+            "> ⚠️ **贡献者身份约定**（Author Identity Policy）\n"
+            "> 约定：每次单独询问\n"
+            "> 允许身份：Desktop User <desktop@example.com>\n",
+        )
+        scan = adg.scan_identity_file(repo, "AGENTS.md")
+        self.assertEqual(["ask_each_time"], scan.policies)
+        self.assertEqual(1, scan.roster_line_count)
+        self.assertIn("Desktop User <desktop@example.com>", scan.roster_full)
+        self.assertEqual([], scan.email_violations)
+
+        write(
+            repo / "AGENTS.md",
+            "<!-- CONSTRAINTS:BEGIN -->\n"
+            "<!-- CONSTRAINTS:END -->\n\n"
+            "> ⚠️ **贡献者身份约定**（Author Identity Policy）\n"
+            "> 本地提交使用 someone <someone@example.com>\n",
+        )
+        scan = adg.scan_identity_file(repo, "AGENTS.md")
+        self.assertTrue(scan.email_violations)
 
     def test_config_and_jsonl_error_matrix(self):
         repo = self.init_repo()
@@ -222,6 +273,15 @@ class ConformanceGapTests(GuardTestCase):
         self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
         self.assertEqual(1, payload["commit_count"])
 
+    def test_malformed_pre_push_object_id_fails_closed(self):
+        repo = self.init_repo()
+        bad_ids = ("z" * 40, "a" * 39, "a" * 41, ("a" * 40).upper())
+        for bad in bad_ids:
+            with self.subTest(bad=bad):
+                proc = self.run_core_scan(repo, "refs/heads/main %s refs/heads/main %s\n" % (bad, "0" * 40))
+                self.assertEqual(1, proc.returncode)
+                self.assertIn("object id", proc.stderr)
+
     def test_zero_oid_length_must_match_repository_object_format(self):
         repo = self.init_repo()
         write(repo / "author-drift-guard.json", "{bad json\n")
@@ -229,6 +289,39 @@ class ConformanceGapTests(GuardTestCase):
         proc = self.run_core_scan(repo, wrong_length)
         self.assertEqual(1, proc.returncode)
         self.assertIn("结构硬错误", proc.stderr)
+
+    def test_linked_worktree_core_uses_linked_snapshot_and_common_git_dir(self):
+        base = self.init_repo("worktree-base")
+        remote = self.init_remote("linked-remote.git")
+        self.git(base, "remote", "add", "origin", remote.as_posix())
+        first = self.commit_file(base, "base.txt", "base\n", "base")
+        self.git(base, "push", "-u", "origin", "main")
+        linked = self.tmp / "linked-worktree"
+        self.git(base, "worktree", "add", "-q", "-b", "linked-check", str(linked))
+        self.write_config_mode(linked, entries=[("Laptop User", "laptop@example.com")])
+        sha = self.commit_file(linked, "linked.txt", "linked\n", "linked")
+
+        proc = self.run_core_scan(linked, self.scan_input(sha, first))
+        payload = self.scan_json(proc)
+
+        self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
+        self.assertEqual("clean", payload["status"])
+        self.assertEqual(1, payload["commit_count"])
+        self.assertTrue(payload["baseline_available"])
+
+    def test_duplicate_tip_across_refs_is_unique_for_event_schema(self):
+        repo = self.init_repo()
+        sha = self.commit_file(repo, "f.txt", "one\n", "one")
+        main_input = self.scan_input(sha, local_ref="refs/heads/main", remote_ref="refs/heads/main")
+        updates = adg.parse_push_updates(
+            main_input
+            + main_input
+            + self.scan_input(sha, local_ref="refs/heads/same", remote_ref="refs/heads/same")
+        )
+        _, refs, event_tips = adg.collect_commit_tips(repo, updates)
+        self.assertEqual([sha], event_tips)
+        self.assertEqual(2, len(refs))
+        self.assertEqual(len(refs), len(set(refs)))
 
     def test_mixed_update_and_delete_input_scans_update_without_delete_failure(self):
         repo = self.init_repo()
