@@ -9,7 +9,9 @@
 | 行为约定 | `skill/author-drift-guard/SKILL.md` — agent 在 push 前自查 | 依赖 agent 遵循 |
 | Git 强制 | `hooks/pre-push` — git 本机钩子，agent 无法绕过 | 硬性拦截 |
 
-合法身份 = 当前 `git config user.name/user.email` + `AGENTS.md` 中每行 `允许身份：…`。检出名单外作者且仓库 `AGENTS.md` 无约定时：SKILL 层暂停 push 向用户确认；hook 层直接阻止 `git push`。用户决定以 `⚠️ 贡献者身份约定` 块写入 `AGENTS.md` 顶部，之后免问。
+当前 `main` 实现的是 legacy v1 语义：合法身份 = 当前 `git config user.name/user.email` + `AGENTS.md` 中每行 `允许身份：…`。检出名单外作者且仓库 `AGENTS.md` 无约定时：SKILL 层暂停 push 向用户确认；hook 层直接阻止 `git push`。用户决定以 `⚠️ 贡献者身份约定` 块写入 `AGENTS.md` 顶部。
+
+注意：`AGENTS.md` 中的允许身份名单（roster）是现有兼容机制，不是 contract v2 的推荐终态。contract v2 草案方向是把易变 roster 放到项目声明的单一机器可读位置（优先 JSONL 文件），由 `author-drift-guard.json` 指向；`AGENTS.md` 中的 `允许身份：` 仅作为 legacy/迁移格式保留。即使作者在 roster 内，只要与本机 last-push baseline 不一致，仍应提示并人为确认。
 
 只查 **author**，不查 committer（rebase/cherry-pick 天然改写 committer，查了会误报）。
 
@@ -25,6 +27,15 @@
 
 这些文档不构成编码、push、merge、评论 issue 或修改其他仓库的授权。
 
+## 能力边界
+
+本工具是本地漂移防线，不是身份认证或 server-side authorization。以下边界同时适用于当前 legacy 实现与 contract v2 草案；其中 baseline 是 v2 草案能力，当前 `main` 尚未实现：
+
+- git author 与 git config 都是“自称”的文本事实，不能证明提交真的来自哪台物理设备或哪个人。
+- roster 只表示“项目承认这些作者身份合法”，不表示“某台设备只允许推其中某一个身份”。
+- last-push baseline 能发现“本次作者与本机上次推送不一致”的意外漂移；首次推送、新 clone、reflog 过期或上次误推已被确认后，无法可靠识别笔记本/台式机身份搞混。
+- 如需强制的设备绑定或作者认证，需要 commit signing、server-side pre-receive/CI 或平台权限机制；本地 hook 不能替代它们。
+
 ## 安装
 
 ```powershell
@@ -37,7 +48,7 @@ powershell -File install.ps1 -Repo <repo路径>
 
 Git Bash / Linux / macOS 用 `./install.sh`（`-r <repo>` / `-u` 卸载）。
 
-## 约定语法（AGENTS.md 顶部，hook 按 `约定：` 字段解析）
+## legacy 约定语法（当前 `main` 行为）
 
 ```markdown
 > ⚠️ **贡献者身份约定**（Author Identity Policy）
@@ -46,6 +57,8 @@ Git Bash / Linux / macOS 用 `./install.sh`（`-r <repo>` / `-u` 卸载）。
 > 约定：每次单独询问            # 交互式确认（无 tty 则拦截）
 > 允许身份：someone <a@b.com>  # 可有多行；也可只写邮箱 a@b.com
 ```
+
+该语法描述现有 legacy 行为。新 contract v2 配置模式下，不建议把易变 roster 长期写入 `AGENTS.md`；若声明 `agents-md-legacy-lines`，也只是迁移兼容路径。`push 前必须统一作者` 只是更严格的名单门，不表示机器能识别物理设备或做设备绑定。
 
 ## 手动等价操作（不用脚本时）
 

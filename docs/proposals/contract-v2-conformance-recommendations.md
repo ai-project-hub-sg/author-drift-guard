@@ -16,6 +16,7 @@
 - D2（Python 核心）：接受；
 - D3（PR #2 处理）：**不原样合并，作为 partial/reference 吸收**，取代本文“修正后先合并”的旧推荐；
 - D7（hook composition / installer）：**拆为 CR-0002**，取代本文“纳入 CR-0001 同轮解决”的旧推荐；
+- 同日文档修正进一步明确：`AGENTS.md` roster 仅作 legacy/迁移兼容，自述式 device-local push policy 不作为核心层；
 - 当前仅授权文档修订，未授权编码、push、merge、评论 issue 或修改其他仓库。
 
 下文保留为审计时推荐意见的历史记录；如与修订后 CR-0001 或裁决记录冲突，以后者为准。

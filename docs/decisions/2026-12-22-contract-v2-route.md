@@ -6,7 +6,7 @@
 | 日期 | 2026-12-22 |
 | 决策人 | 用户 |
 | 关联 | [issue #4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)、[CR-0001](../changes/CR-0001-contract-v2-conformance.md)、[CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)、[CR-0002](../changes/CR-0002-deployment-reliability.md) |
-| 授权边界 | 本轮只授权修订 CR-0001、整理阅读指南和决策链；不授权编码、push、merge、评论 issue 或修改其他仓库 |
+| 授权边界 | 文档修订授权已扩展到 README 与身份模型相关决策链表述；仍不授权编码、push、merge、评论 issue 或修改其他仓库 |
 
 ## 0. 一分钟速览
 
@@ -16,6 +16,8 @@
 2. **PR #2**：不原样合并，作为 partial/reference 吸收。
 3. **installer**：先做窄范围安全 hotfix；dispatcher / versioned installer 拆为 CR-0002。
 4. **本轮授权**：只修订文档和决策链，不授权任何实现或远端写操作。
+
+同日后续审阅又形成身份模型修正口径：`AGENTS.md` roster 只作 legacy/迁移兼容；不增加“本机自述身份”检查层；工具核心是当前 git config + 项目 roster + last-push baseline，不能证明物理设备。该口径记录在 §5，仍不构成实施授权。
 
 默认动作：在这些授权扩大之前，agent 不得开始编码，也不得 push、合并、评论 issue 或修改其他仓库。
 
@@ -53,7 +55,21 @@
 5. 修改 `ai-project-discovery` 或 `agents-md-authoring`；
 6. 重新安装本仓库自己的 hook。
 
-## 5. 决策链位置
+## 5. 同日补充：身份模型与 roster 位置修正
+
+用户在审阅 README 时指出两个相互关联的问题：易变 roster 不应长期写入作为稳定规则入口的 `AGENTS.md`；如果 device-local push policy 只是根据本机另一份可编辑配置判断“应该使用谁”，它同样无法识别笔记本被误配为台式机身份。用户随后明确指示修正文档和 README。
+
+本轮文档修正采用以下口径：
+
+1. `AGENTS.md` 中的 `允许身份：` 不是违规数据本身，但只作为 legacy/迁移兼容格式；contract v2 配置模式推荐单一机器可读 roster 文件。
+2. 不增加自述式 device-local push policy 核心层；核心检测模型是当前 git config、项目 roster、last-push baseline。
+3. roster + baseline 能覆盖有本机连续性证据的意外漂移；不能证明物理设备、认证作者或替代 server-side authorization。
+4. `require_unify` 若保留，只是更严格的名单门，不得表述为设备绑定。
+5. 严格“这台设备只能推这个身份”需要 commit signing、server-side pre-receive/CI 或平台权限机制，超出 CR-0001。
+
+这些内容是 CR-0001 细部草案的修正方向，不构成编码、push、merge 或 issue 操作授权。
+
+## 6. 决策链位置
 
 ```text
 upstream profile spec v1.0.0（normative target）
@@ -63,5 +79,6 @@ upstream profile spec v1.0.0（normative target）
   → issue #4（独立推进路线）
   → 本决策记录（用户拍板）
   → CR-0001 修订草案 / CR-0002 拆分草案
+  → 同日身份模型与 README 表述修正（本文 §5）
   → 后续实施 slice（仍需逐项授权）
 ```
