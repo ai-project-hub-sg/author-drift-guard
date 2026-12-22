@@ -2,16 +2,16 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 细部语义已批准 / 实施未授权 / schema 接口待冻结 / 上游澄清项仍存在 |
+| 状态 | 细部语义已批准 / 接口冻结与开发已授权 / schema 接口待冻结 / 上游澄清项仍存在 |
 | 日期 | 2026-12-22（初稿 2026-12-19） |
 | 来源 issue | [author-drift-guard#3](https://github.com/ai-project-hub-sg/author-drift-guard/issues/3)（normative 需求）；[author-drift-guard#4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)（推进路线） |
 | 取代/关联 | #1 已被 #3 取代；PR #2 是 §6.1/6.2 方向的 partial/reference 实现；dispatcher/versioned installer 拆为 [CR-0002](CR-0002-deployment-reliability.md) |
 | 变更类型 | 行为语义、实现架构、对接接口、验证体系 |
-| 审核门 | 高层路线与 CR-0001 细部语义已通过用户裁决；**实施审核门仍未打开** |
+| 审核门 | 高层路线、细部语义、接口冻结与开发启动已通过用户裁决；**merge/跨仓/完整 installer 重设计仍未授权** |
 | 审计意见 | [CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)（2026-12-19 原审计：“修订后批准”；不是对本修订草案的复审） |
 | 用户裁决 | [2026-12-22 contract v2 推进路线裁决](../decisions/2026-12-22-contract-v2-route.md) |
 | 细部审核单 | [CR-0001 细部设计决策审核单](CR-0001-detail-decision-review.md)（逐项确认记录） |
-| 当前授权 | 仅授权修订本文档、README 和相关决策链表述；**不授权编码、push、merge、评论 issue 或修改其他仓库** |
+| 当前授权 | 见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)：授权 push/开 PR、接口冻结和开始开发；**不授权 merge、评论 issue、修改其他仓库、force push 或重新安装本仓库 hook** |
 
 ## 0. 一分钟速览
 
@@ -25,14 +25,9 @@
 
 核心口径：roster 内身份不免 baseline；baseline 取最近有效 push tip 作者集合；roster 推荐 JSONL 且 `AGENTS.md` 仅 legacy/迁移兼容；不增加“本机自述身份”检查层；严格配置/JSONL schema；保守扫描降级；当前 worktree 权威快照；事件严格去身份化；完整证据前只用 `0.x` / pre-conformance。工具核心仍是 git config + roster + baseline 的漂移检测，不能证明物理设备。细节见 §5，裁决状态见 §12。
 
-后续两项决定（均不要求现在写代码）：
+当前授权状态：CR-0002 边界已确认；push 当前分支/开 PR、冻结接口和开始开发已获授权。执行顺序是先冻结机制/config/roster/event 接口 artifact，再进入 Python 核心、薄 shim 与测试脚手架开发；CR-0002 Slice H 只可作为窄范围 installer 安全 hotfix，不混入完整 dispatcher/versioned installer。
 
-1. **CR-0002 边界：确认还是再拆分？** 推荐确认；代价=后续 installer 热修与部署设计工作量；未答复默认不实施。
-2. **文档审核后：授权 push/开 PR 还是继续本地保留？** 推荐单独授权；代价=进入远端评审维护；未答复默认只留本地分支。
-
-可复制回复：`确认 CR-0002 边界；暂不授权 push`。
-
-CR-0001 细部语义已逐项获批，但这仍不授权写代码。若用户另行授权实施，先做 installer 安全 hotfix（只止血）和接口冻结 slice（先把机制/config/event 格式定下来）。
+仍未授权：merge、force push、评论 issue、修改其他仓库、重新安装本仓库 hook，以及 CR-0002 完整 Slice D。
 
 ## 1. 背景与事实基线
 
@@ -119,7 +114,7 @@ PR #2 的“15/15 测试通过”也不能作为可靠证据：本机普通执�
 - 不提供设备认证、作者认证或 server-side authorization；git config 与 author 字段只是自称，不能用本地 hook 证明物理设备。
 - 不增加“本机自述应使用什么身份”的 device-local push policy 核心层；严格设备绑定需要 commit signing、server-side pre-receive/CI 或平台权限机制，超出本 CR。
 - 不把本仓库自己的 `AGENTS.md` 约束区改造纳入本 CR；如需 dogfooding，另行授权。
-- 不授权任何编码、push、merge、issue 评论、release 或远端设置变更。
+- 不授权 merge、issue 评论、release、跨仓修改或远端设置变更；push/开 PR 与开发启动仅以 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md) 的 bounded 范围为准。
 
 ## 4. 规范要求映射
 
@@ -500,7 +495,7 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 - README 明确 legacy 当前行为、contract v2 草案方向与能力边界；
 - PR #2 / issue 远端口径处理建议。
 
-退出条件：文档链一致，且明确哪些远端操作仍需授权。当前阶段不授权编码或 push。
+退出条件：文档链一致，且明确后续授权边界。该阶段完成后，用户已另行授权 push/开 PR、接口冻结和开发启动。
 
 ### 阶段 0.5：installer 安全 hotfix（独立小修复）
 
@@ -741,7 +736,7 @@ D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准。�
 
 实施前必须满足：
 
-1. 用户已确认本修订设计的细部语义；进入任何实现 slice 仍需用户另行明确授权，本文件不构成编码授权。
+1. 用户已确认本修订设计的细部语义，并已授权接口冻结与开始开发；merge、跨仓修改、issue 操作和完整 installer 重设计仍需另行授权。
 2. 接口 slice 先行评审，不在未冻结 schema 前写完整核心逻辑。
 3. 测试脚手架必须先隔离全局/系统 git 配置并固定初始分支。
 4. PR #2 只作为 reference；不得把 `AUTHOR_DRIFT_GUARD_ANSWER`、roster 免 baseline、`allow_any` 提前退出带入新实现。

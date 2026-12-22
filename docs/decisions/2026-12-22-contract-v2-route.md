@@ -2,11 +2,11 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 已生效 / 高层路线与 CR-0001 细部语义已批准，实施未授权 |
+| 状态 | 部分被扩展 / 高层路线与 CR-0001 细部语义已批准；开发启动授权见后续记录 |
 | 日期 | 2026-12-22 |
 | 决策人 | 用户 |
-| 关联 | [issue #4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)、[CR-0001](../changes/CR-0001-contract-v2-conformance.md)、[CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)、[CR-0002](../changes/CR-0002-deployment-reliability.md)、[CR-0001 细部设计决策审核单](../changes/CR-0001-detail-decision-review.md) |
-| 授权边界 | 文档修订授权已扩展到 README 与身份模型相关决策链表述；仍不授权编码、push、merge、评论 issue 或修改其他仓库 |
+| 关联 | [issue #4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)、[CR-0001](../changes/CR-0001-contract-v2-conformance.md)、[CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)、[CR-0002](../changes/CR-0002-deployment-reliability.md)、[CR-0001 细部设计决策审核单](../changes/CR-0001-detail-decision-review.md)、[开发启动授权](2026-12-22-development-authorization.md) |
+| 授权边界 | 本文原始边界是仅文档修订；后续 [开发启动授权](2026-12-22-development-authorization.md) 已部分扩展 push/PR、接口冻结和开发权限；merge、评论 issue、跨仓修改仍未授权 |
 
 ## 0. 一分钟速览
 
@@ -19,7 +19,7 @@
 
 同日后续审阅又形成身份模型修正口径：`AGENTS.md` roster 只作 legacy/迁移兼容；不增加“本机自述身份”检查层；工具核心是当前 git config + 项目 roster + last-push baseline，不能证明物理设备。该口径记录在 §5。CR-0001 的 15 个细部决策点已全部按推荐项 A 确认，记录在 §6；两者都不构成实施授权。
 
-默认动作：在这些授权扩大之前，agent 不得开始编码，也不得 push、合并、评论 issue 或修改其他仓库。
+默认动作：本文原有授权边界已被 [2026-12-22 开发启动授权](2026-12-22-development-authorization.md) 部分扩展；merge、issue 评论、跨仓修改、force push 和重新安装 hook 仍需另行授权。
 
 ## 1. 用户裁决原文要点
 
@@ -46,14 +46,13 @@
 
 ## 4. 后续待授权事项
 
-本裁决批准高层路线以及 §6 记录的 CR-0001 细部语义；它不视为对每个 schema artifact 最终冻结、CR-0002 细部设计、实施 slice 或任何远端写操作的批准。以下事项都只是待办，不代表已授权：
+本裁决批准高层路线以及 §6 记录的 CR-0001 细部语义。后续 [开发启动授权](2026-12-22-development-authorization.md) 已扩展 push/PR、接口冻结和开发启动权限；但其仍未授权以下事项：
 
-1. installer 安全 hotfix 的编码实施；
-2. CR-0001 接口冻结 slice 的编码/文档 artifact 实施；
-3. push `docs/contract-v2-conformance-cr` 或开 docs PR；
-4. 修改 PR #2 body、评论 issue、关闭 issue #1；
-5. 修改 `ai-project-discovery` 或 `agents-md-authoring`；
-6. 重新安装本仓库自己的 hook。
+1. merge 或 force push；
+2. 修改 PR #2 body、评论 issue、关闭 issue #1；
+3. 修改 `ai-project-discovery` 或 `agents-md-authoring`；
+4. 重新安装本仓库自己的 hook；
+5. CR-0002 完整 Slice D dispatcher/versioned installer。
 
 ## 5. 同日补充：身份模型与 roster 位置修正
 
@@ -103,7 +102,7 @@
 | D16 | A：confirmation event 严格去身份化 | 入库事件不含身份细节；阻断路径默认省略 tips；reason 必须脱敏 |
 | D6 | A：`0.x` + 版本单一来源 | SemVer；完整证据前只称 pre-conformance/candidate，不宣称 stable conforming |
 
-这些细部裁决冻结 CR-0001 的语义基线；具体 schema artifact 仍需接口冻结 slice 评审。D4 的 baseline 精确粒度和 D11 的 legacy policy 扩展仍待上游澄清，若上游结论冲突，必须走变更控制调整。本节仍不授权编码、push、merge、评论 issue 或修改其他仓库。
+这些细部裁决冻结 CR-0001 的语义基线；具体 schema artifact 仍需接口冻结 slice 评审。D4 的 baseline 精确粒度和 D11 的 legacy policy 扩展仍待上游澄清，若上游结论冲突，必须走变更控制调整。后续 [开发启动授权](2026-12-22-development-authorization.md) 已扩展 push/PR、接口冻结和开发权限；merge、评论 issue、跨仓修改仍未授权。
 
 ## 7. 决策链位置
 
@@ -118,5 +117,6 @@ upstream profile spec v1.0.0（normative target）
   → 同日身份模型与 README 表述修正（本文 §5）
   → CR-0001 细部设计决策审核单（逐项确认）
   → CR-0001 全部细部裁决（本文 §6）
-  → CR-0002 边界确认与实施 slice（仍需逐项授权）
+  → CR-0002 边界确认与开发启动授权（见 [开发启动授权](2026-12-22-development-authorization.md)）
+  → 接口冻结与实现 slice
 ```

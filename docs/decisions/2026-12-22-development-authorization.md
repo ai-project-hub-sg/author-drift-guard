@@ -1,0 +1,49 @@
+# 决策记录：CR-0002 边界确认与开发启动授权（2026-12-22）
+
+| 字段 | 值 |
+|---|---|
+| 状态 | 已生效 / 开发启动授权已给出，merge 与跨仓修改仍未授权 |
+| 日期 | 2026-12-22 |
+| 决策人 | 用户 |
+| 关联 | [2026-12-22 推进路线裁决](2026-12-22-contract-v2-route.md)、[CR-0001](../changes/CR-0001-contract-v2-conformance.md)、[CR-0002](../changes/CR-0002-deployment-reliability.md) |
+
+## 0. 一分钟速览
+
+用户在 CR-0001 细部语义全部确认后，进一步授权：
+
+1. 确认 CR-0002 的 hotfix / dispatcher 边界；
+2. 授权 push 当前分支并开 PR；
+3. 授权冻结 CR-0001 接口并开始进入开发。
+
+授权仍有边界：不授权 merge、评论 issue、修改其他仓库、重新安装本仓库 hook、force push，也不把 CR-0002 的完整 dispatcher/versioned installer 详细设计视为已批准。
+
+## 1. 用户指令原文
+
+> 确认cr0002 授权push 开pr。授权冻结接口，开始进入开发。
+
+## 2. 授权解释
+
+| id | 授权/确认 | 范围 |
+|---|---|---|
+| A1 | 确认 CR-0002 边界 | 确认 Slice H 窄范围安全 hotfix 与 Slice D 完整 dispatcher/versioned installer 的拆分边界 |
+| A2 | 授权 push / 开 PR | 可将当前 `docs/contract-v2-conformance-cr` 分支 push 到 `origin` 并开一个跟踪 PR；后续同一实现分支如需更新同一 PR，沿用本授权；不包括 force push、merge 或其他分支 |
+| A3 | 授权冻结接口 | 可编写/修订 CR-0001 的 config、JSONL roster、confirmation event、mechanism descriptor 等接口 artifact |
+| A4 | 授权开始开发 | 接口冻结后可开始 CR-0001 Python 核心、薄 shim 与测试脚手架开发；CR-0002 Slice H 可作为独立窄范围安全 hotfix 先行 |
+| A5 | 未授权事项 | 不授权 merge、issue 评论、修改其他仓库、重新安装本仓库 hook、force push、release 或完整 Slice D dispatcher/versioned installer |
+
+## 3. 开发顺序约束
+
+1. 先冻结接口 artifact，避免 schema 未定时写完整核心逻辑。
+2. CR-0002 Slice H 若实施，只能做止血修复，不引入 dispatcher/versioned payload。
+3. CR-0001 实现不得继承 PR #2 的 `AUTHOR_DRIFT_GUARD_ANSWER` 绕过、roster 免 baseline 或 `allow_any` 提前退出。
+4. 上游澄清仍可能要求调整 D4/D11；如冲突，必须走变更控制。
+
+## 4. 决策链位置
+
+```text
+2026-12-22 推进路线裁决
+  → CR-0001 15 项细部语义确认
+  → 本文：CR-0002 边界确认 + push/PR/接口冻结/开发启动授权
+  → 接口冻结 slice
+  → CR-0001 核心实现与测试
+```

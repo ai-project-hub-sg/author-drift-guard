@@ -2,24 +2,24 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | scope-split 草案 / 拆分路线已批准，详细设计待审核，实施未授权 |
+| 状态 | 边界已确认 / Slice H hotfix 可先行 / Slice D 详细设计待后续审核 |
 | 日期 | 2026-12-22 |
 | 来源 | 从 [CR-0001](CR-0001-contract-v2-conformance.md) 拆出；依据 [CR-0001 审计意见](../audits/CR-0001-audit-opinion.md) §3.6/§4.1 与 [2026-12-22 用户裁决](../decisions/2026-12-22-contract-v2-route.md) |
 | 变更类型 | 安装、更新、卸载、多 hook 共存、部署可靠性 |
-| 审核门 | 拆分路线已批准；**详细设计仍待审核，实施审核门未打开** |
-| 当前授权 | 仅授权形成/整理本文档；不授权编码、push、merge、评论 issue 或修改其他仓库 |
+| 审核门 | hotfix/dispatcher 边界与 Slice H 窄范围 hotfix 已通过；**Slice D 完整 dispatcher/versioned installer 审核门未打开** |
+| 当前授权 | 见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)：Slice H 可作为窄范围安全 hotfix 先行；**不授权 merge、评论 issue、修改其他仓库或完整 Slice D** |
 
 ## 0. 一分钟速览
 
 本 CR 解决“装得上、装得新、卸得掉、能和别的 pre-push hook 共存”的问题。它不从属于 §6 conformance 的核心语义，但会阻塞真实部署和端到端 dogfooding。
 
-用户已裁决：
+用户已裁决/确认：
 
 1. **先做窄范围 installer 安全 hotfix**：只修危险删除、第三方 hook 覆盖、卸载假成功、worktree hook 路径等止血项。
 2. **完整 dispatcher / versioned installer 放入本 CR**：不在 CR-0001 中夹杂实现。
-3. **当前只授权文档整理**：尚未授权写代码。
+3. **hotfix/dispatcher 边界已确认**：Slice H 可作为独立窄范围安全 hotfix 先行；Slice D 详细设计和实施仍未批准。
 
-关键边界：hotfix 是“别再危险”的最小修复；本 CR 是“以后正确安装/共存/更新/卸载”的完整设计。两者不能混成一个大而模糊的 installer 重写。后续只需先决定一件事：确认还是再拆分本文的 hotfix/dispatcher 边界；推荐确认，代价是后续 installer 热修与部署设计工作量，未答复默认暂不实施。可复制回复：`确认 CR-0002 边界，暂不授权实施`。
+关键边界：hotfix 是“别再危险”的最小修复；本 CR 是“以后正确安装/共存/更新/卸载”的完整设计。两者不能混成一个大而模糊的 installer 重写。用户已确认该边界，并授权 Slice H 窄范围 hotfix 可先行；完整 Slice D 仍需另行审核与授权。
 
 ## 1. 当前事实
 
@@ -51,7 +51,7 @@
 - 不要求 `ai-signature-guard` 同轮修改；只把其现有 hook 作为需要共存的外部 hook。
 - 不实现 server-side enforcement。
 - 不授权重新安装本仓库自己的 hook；重新安装属于部署动作，需另行确认。
-- 不授权 push、merge、issue 评论或跨仓修改。
+- 不授权 merge、issue 评论或跨仓修改；push/开 PR 仅以 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md) 的 bounded 范围为准。
 
 ## 3. 切片边界
 
@@ -183,4 +183,4 @@ CR-0001 可以先完成接口与核心 conformance 评审，不等待本 CR 全�
 
 ## 9. 当前结论
 
-CR-0002 的拆分路线已经成立；本文的详细设计仍是待审核草案。下一步若用户确认设计边界并授权实施，应先做 Slice H 窄范围安全 hotfix；完整 dispatcher/versioned installer 作为本 CR 后续独立实现 slice 审核。
+CR-0002 的 hotfix/dispatcher 边界已确认；Slice H 窄范围安全 hotfix 可先行。完整 dispatcher/versioned installer 仍是待审核设计，必须作为本 CR 后续独立实现 slice 审核。

@@ -19,14 +19,14 @@
 
 当前仓库正在评估/推进 `git-identity-governance` contract v2 conformance。阅读顺序：
 
-1. [2026-12-22 推进路线裁决](docs/decisions/2026-12-22-contract-v2-route.md)：哪些路线已定案、哪些事仍未授权；
+1. [2026-12-22 推进路线裁决](docs/decisions/2026-12-22-contract-v2-route.md)与[开发启动授权](docs/decisions/2026-12-22-development-authorization.md)：哪些路线已定案、当前授权边界是什么；
 2. [CR-0001](docs/changes/CR-0001-contract-v2-conformance.md)：核心行为、接口与验证设计修订草案；
 3. [CR-0001 细部设计决策审核单](docs/changes/CR-0001-detail-decision-review.md)：逐项确认记录，含边界例子、推荐选项和推荐原因；
 4. [CR-0002](docs/changes/CR-0002-deployment-reliability.md)：installer 安全、dispatcher 与部署可靠性拆分草案；
 5. [用户阅读指南](docs/guides/reading-cr-proposal-audit.md)：如何读懂 CR/推荐/审计/决策记录；
 6. [治理文档写作规范](docs/guides/writing-readable-governance-docs.md)：后续修订这些文档时应遵守的写法。
 
-这些文档不构成编码、push、merge、评论 issue 或修改其他仓库的授权。
+这些文档本身不自动扩大授权；当前有效授权以决策记录为准。目前已授权 push 当前分支/开 PR、接口冻结和开始开发，但仍未授权 merge、评论 issue、修改其他仓库、force push 或重新安装本仓库 hook。
 
 ## 能力边界
 
