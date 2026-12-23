@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "identity_mechanism": "repo-local-config",
+  "transition_state": false,
+  "policy": "ask_each_time",
+  "roster": {
+    "format": "identity-roster-jsonl-v1",
+    "path": "governance/identity-roster.jsonl"
+  },
+  "decision_log": {
+    "path": "docs/GIT_GOVERNANCE.md",
+    "section": "变更日志"
+  },
+  "decision_ref": "docs/GIT_GOVERNANCE.md#identity-mechanism"
+}

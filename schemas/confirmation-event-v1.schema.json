@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:author-drift-guard:schemas:confirmation-event:v1",
+  "title": "author-drift-guard confirmation event v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "version",
+    "mechanism",
+    "occurred_at",
+    "remote",
+    "refs",
+    "commit_scope",
+    "finding_counts",
+    "baseline_available",
+    "baseline_ambiguous",
+    "disposition",
+    "reason",
+    "reason_sanitized",
+    "confirmation_source"
+  ],
+  "properties": {
+    "schema": {
+      "const": "author-drift-guard.confirmation-event"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "mechanism": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "const": "author-drift-guard"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+        }
+      }
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "remote": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "refs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "commit_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "new_commit_count",
+        "tips_included"
+      ],
+      "properties": {
+        "new_commit_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tips_included": {
+          "type": "boolean"
+        },
+        "tips": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tips_included": {
+                "const": true
+              }
+            },
+            "required": [
+              "tips_included"
+            ]
+          },
+          "then": {
+            "required": [
+              "tips"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tips_included": {
+                "const": false
+              }
+            },
+            "required": [
+              "tips_included"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "tips"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "finding_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outside_roster",
+        "baseline_mismatch"
+      ],
+      "properties": {
+        "outside_roster": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "baseline_mismatch": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "baseline_available": {
+      "type": "boolean"
+    },
+    "baseline_ambiguous": {
+      "type": "boolean"
+    },
+    "disposition": {
+      "enum": [
+        "放行并留痕",
+        "加入 roster 后放行",
+        "统一改写后重推",
+        "本次不推"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reason_sanitized": {
+      "type": "boolean"
+    },
+    "confirmation_source": {
+      "enum": [
+        "interactive-tty",
+        "agent-mediated",
+        "test-env"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "baseline_available": {
+            "const": true
+          }
+        },
+        "required": [
+          "baseline_available"
+        ]
+      },
+      "then": {
+        "properties": {
+          "baseline_ambiguous": {
+            "const": false
+          }
+        }
+      }
+    }
+  ]
+}

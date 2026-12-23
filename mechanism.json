@@ -1,0 +1,28 @@
+{
+  "mechanism_type": "author-drift-guard.mechanism",
+  "id": "author-drift-guard",
+  "version": "0.1.0",
+  "capability": "git-identity-governance:identity_drift_enforcement",
+  "kind": "mechanism",
+  "carrier": {
+    "source": {
+      "hook": "hooks/pre-push",
+      "core": "hooks/author_drift_guard.py",
+      "skill": "skill/author-drift-guard/SKILL.md",
+      "installers": [
+        "install.ps1",
+        "install.sh"
+      ]
+    },
+    "installed": {
+      "payload_dir": "<git-dir>/hooks/",
+      "entry": "<git-dir>/hooks/pre-push"
+    }
+  },
+  "profile": {
+    "id": "git-identity-governance",
+    "version": "1.0.0",
+    "spec_sha256": "4292304f49af43267921d9b57a51295950e6ba03bac6b45d9766dadfffbb7f1c"
+  },
+  "coverage_boundary_ref": "README.md#coverage-boundary"
+}

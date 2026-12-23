@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:author-drift-guard:schemas:identity-roster-jsonl:v1",
+  "title": "identity-roster-jsonl-v1 line schemas",
+  "description": "JSONL whole-file ordering rules are defined in docs/interfaces/identity-roster-jsonl-v1.md. This machine document defines the closed schemas for the first meta line and subsequent data lines.",
+  "$defs": {
+    "metaLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "_meta"
+      ],
+      "properties": {
+        "_meta": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "format",
+            "version",
+            "authority",
+            "mutation_policy"
+          ],
+          "properties": {
+            "format": {
+              "const": "identity-roster"
+            },
+            "version": {
+              "type": "integer",
+              "const": 1
+            },
+            "authority": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mutation_policy": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "dataLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "email"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "email": {
+          "type": "string",
+          "pattern": "^[^@\\s]+@[^@\\s]+$"
+        },
+        "context": {
+          "type": "string"
+        },
+        "added": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

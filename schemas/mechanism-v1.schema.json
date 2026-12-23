@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:author-drift-guard:schemas:mechanism:v1",
+  "title": "author-drift-guard mechanism descriptor v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mechanism_type",
+    "id",
+    "version",
+    "capability",
+    "kind",
+    "carrier",
+    "profile",
+    "coverage_boundary_ref"
+  ],
+  "properties": {
+    "mechanism_type": {
+      "const": "author-drift-guard.mechanism"
+    },
+    "id": {
+      "const": "author-drift-guard"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "capability": {
+      "const": "git-identity-governance:identity_drift_enforcement"
+    },
+    "kind": {
+      "const": "mechanism"
+    },
+    "carrier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "installed"
+      ],
+      "properties": {
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hook",
+            "core",
+            "skill",
+            "installers"
+          ],
+          "properties": {
+            "hook": {
+              "type": "string",
+              "minLength": 1
+            },
+            "core": {
+              "type": "string",
+              "minLength": 1
+            },
+            "skill": {
+              "type": "string",
+              "minLength": 1
+            },
+            "installers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "installed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "payload_dir",
+            "entry"
+          ],
+          "properties": {
+            "payload_dir": {
+              "type": "string",
+              "minLength": 1
+            },
+            "entry": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "spec_sha256"
+      ],
+      "properties": {
+        "id": {
+          "const": "git-identity-governance"
+        },
+        "version": {
+          "const": "1.0.0"
+        },
+        "spec_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "coverage_boundary_ref": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

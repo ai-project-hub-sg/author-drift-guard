@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:author-drift-guard:schemas:config:v1",
+  "title": "author-drift-guard.json v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "identity_mechanism",
+    "decision_log"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "identity_mechanism": {
+      "enum": [
+        "repo-local-config",
+        "per-commit-c",
+        "equivalent"
+      ]
+    },
+    "transition_state": {
+      "type": "boolean",
+      "default": false
+    },
+    "policy": {
+      "enum": [
+        "allow_any",
+        "require_unify",
+        "ask_each_time"
+      ],
+      "default": "ask_each_time"
+    },
+    "roster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "path"
+      ],
+      "properties": {
+        "format": {
+          "enum": [
+            "agents-md-legacy-lines",
+            "identity-roster-jsonl-v1"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "decision_log": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "section"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "section": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "decision_ref": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "identity_mechanism": {
+            "const": "equivalent"
+          }
+        },
+        "required": [
+          "identity_mechanism"
+        ]
+      },
+      "then": {
+        "required": [
+          "decision_ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "transition_state": {
+            "const": true
+          }
+        },
+        "required": [
+          "transition_state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "identity_mechanism": {
+            "const": "repo-local-config"
+          }
+        }
+      }
+    }
+  ]
+}
