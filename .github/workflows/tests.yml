@@ -1,0 +1,64 @@
+# CI 测试工作流(CR-0003 / issue #7)
+# 纯测试:不推送、不发布、不读写仓库外资源;无任何秘密。
+# 设计决策与证据见 docs/changes/CR-0003-ci-test-workflow.md 与
+# docs/decisions/2026-12-23-cr-0003-ci-workflow-implementation.md
+name: tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+# 只读测试所需的最低权限;workflow 不做任何写操作。
+permissions:
+  contents: read
+
+# 同一 ref 上的新提交取代排队中的旧运行,节省 runner 时间;不影响测试语义。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unittest:
+    name: unittest (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      # 一个平台失败不取消另一个平台:两平台的完整结果都是证据。
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+    env:
+      # runner 是 en-US 镜像(cp1252),套件 verbose 输出含中文 docstring;
+      # UTF-8 模式让 stdio 编码跨平台确定,避免非 UTF-8 codepage 炸日志。
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # .gitattributes 已对 shell 文件强制 eol=lf;这一步是独立验证而非配置:
+      # checkout 产物若混入 CR,POSIX 上 shebang 执行语义会直接坏掉,必须响亮失败。
+      - name: Verify shell files checkout as LF
+        shell: bash
+        run: |
+          python -c "
+          import sys
+          files = ['hooks/dispatcher', 'hooks/chain-entry', 'hooks/pre-push', 'install.sh']
+          bad = [f for f in files if b'\r' in open(f, 'rb').read()]
+          if bad:
+              print('FAIL: CR bytes in shell-critical files after checkout: %s' % bad)
+              sys.exit(1)
+          print('LF checkout verified: ' + ', '.join(files))
+          "
+
+      # -v:让 skip 的平台相关用例逐条可见(含跳过原因),满足 issue #7 验收标准。
+      - name: Run test suite
+        run: python -m unittest discover -s tests -v

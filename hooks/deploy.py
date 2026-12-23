@@ -504,7 +504,9 @@ def cmd_install(args):
     if payload_action in ("create", "backup-create"):
         insp.payload_dir.mkdir(parents=True, exist_ok=True)
         for name, data in sorted(source["files"].items()):
-            atomic_write(insp.payload_dir / name, data)
+            # shell payload 必须带 x 位:POSIX 上 chain entry 以 exec 直接执行,
+            # 缺位即 EACCES,fail-closed 阻断一切 push(MSYS 模拟 x 位语义,Windows 全绿覆盖不到)。
+            atomic_write(insp.payload_dir / name, data, executable=name in SHELL_PAYLOAD_NAMES)
 
     chain_data = source["entries"]["chain_entry"]
     if chain_action in ("create", "backup-replace") or (
@@ -673,7 +675,7 @@ def cmd_update(args):
     new_manifest = build_manifest(source, migrated_existing)
     try:
         for name, data in sorted(source["files"].items()):
-            atomic_write(staging / name, data)
+            atomic_write(staging / name, data, executable=name in SHELL_PAYLOAD_NAMES)
         atomic_write(staging / "manifest.json", manifest_bytes(new_manifest))
         for name, data in sorted(source["files"].items()):
             if hash_file(staging / name) != sha256_bytes(data):
