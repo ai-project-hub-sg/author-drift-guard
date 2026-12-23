@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://author-drift-guard.local/schemas/install-manifest-v1.schema.json",
+  "title": "author-drift-guard install manifest v1",
+  "description": "CR-0002 Slice D 安装清单:记录 versioned payload 内容哈希、entry 布局、迁移的第三方 hook。字段闭集;卸载只删除清单记录且校验和匹配的条目。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifest_type",
+    "manifest_version",
+    "tool",
+    "version",
+    "installed_at",
+    "source",
+    "payload_files",
+    "entry",
+    "migrated_hooks"
+  ],
+  "properties": {
+    "manifest_type": {
+      "type": "string",
+      "const": "author-drift-guard.install-manifest"
+    },
+    "manifest_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "tool": {
+      "type": "string",
+      "const": "author-drift-guard"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "机制版本,与 mechanism.json version 一致"
+    },
+    "installed_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "commit"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commit": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "源仓库 commit;非 git 源为 null。不记录本机路径"
+        }
+      }
+    },
+    "payload_files": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "payload 内文件名 -> sha256(LF 规范化后内容)"
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dispatcher_sha256", "chain_entry_sha256", "dispatcher_strategy"],
+      "properties": {
+        "dispatcher_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "chain_entry_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "dispatcher_strategy": {
+          "type": "string",
+          "enum": ["aggregate", "fail-fast", "unknown"]
+        }
+      }
+    },
+    "migrated_hooks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["chain_name", "sha256", "backup", "was_executable"],
+        "properties": {
+          "chain_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "backup": {
+            "type": "string",
+            "minLength": 1,
+            "description": "hooks 目录内的备份文件名(相对名,不含路径)"
+          },
+          "was_executable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

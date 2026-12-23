@@ -19,7 +19,7 @@
 
 当前仓库记录 `git-identity-governance` contract v2 conformance 结论与后续部署可靠性治理。阅读顺序：
 
-1. [2026-12-22 推进路线裁决](docs/decisions/2026-12-22-contract-v2-route.md)、[开发启动授权](docs/decisions/2026-12-22-development-authorization.md)、[v2 独立演进裁决](docs/decisions/2026-12-22-v2-independent-conformance-decisions.md)与[最终复审/merge 授权](docs/decisions/2026-12-23-final-review-merge-authorization.md)：哪些路线已定案、当前授权边界是什么；
+1. [2026-12-22 推进路线裁决](docs/decisions/2026-12-22-contract-v2-route.md)、[开发启动授权](docs/decisions/2026-12-22-development-authorization.md)、[v2 独立演进裁决](docs/decisions/2026-12-22-v2-independent-conformance-decisions.md)、[最终复审/merge 授权](docs/decisions/2026-12-23-final-review-merge-authorization.md)与[CR-0002 Slice D 实施授权与定案](docs/decisions/2026-12-23-cr-0002-slice-d-implementation.md)：哪些路线已定案、当前授权边界是什么；
 2. [CR-0001](docs/changes/CR-0001-contract-v2-conformance.md)：核心行为、接口与验证设计修订草案；
 3. [CR-0001 细部设计决策审核单](docs/changes/CR-0001-detail-decision-review.md)：逐项确认记录，含边界例子、推荐选项和推荐原因；
 4. [CR-0002](docs/changes/CR-0002-deployment-reliability.md)：installer 安全、dispatcher 与部署可靠性拆分草案；
@@ -27,7 +27,7 @@
 6. [用户阅读指南](docs/guides/reading-cr-proposal-audit.md)：如何读懂 CR/推荐/审计/决策记录；
 7. [治理文档写作规范](docs/guides/writing-readable-governance-docs.md)：后续修订这些文档时应遵守的写法。
 
-这些文档本身不自动扩大授权；当前有效授权以决策记录为准。目前已授权 push 当前分支/开 PR、接口冻结、开始开发、更新 conformance 状态并 squash merge PR #5；仍未授权 release、评论 issue、修改其他仓库、force push、删除分支或重新安装本仓库 hook。
+这些文档本身不自动扩大授权；当前有效授权以决策记录为准。PR #5 已 squash merge；CR-0002 Slice D 已授权在 `feat/cr-0002-deployment-reliability` 分支直接实现并待用户复审。仍未授权 release、评论 issue、修改其他仓库、force push、删除分支或重新安装本仓库 hook；Slice D 分支的 push/PR/merge 需另行授权。
 
 <a id="coverage-boundary"></a>
 
@@ -62,7 +62,34 @@ powershell -File install.ps1
 powershell -File install.ps1 -Repo <repo路径>
 ```
 
-Git Bash / Linux / macOS 用 `./install.sh`（`-r <repo>` / `-u` 卸载）。installer 不覆盖未知第三方 `pre-push`；发现冲突时默认拒绝，显式 `-Force` / `-f` 也只备份原文件，不删除无法证明归属的内容。
+Git Bash / Linux / macOS 用 `./install.sh`（`-r <repo>` 安装）。
+
+### 部署布局（CR-0002 Slice D）
+
+hook 侧采用 dispatcher/链式布局，多个 pre-push hook 可以共存：
+
+```text
+<git-dir>/hooks/pre-push                            dispatcher（本工具所有，带所有权标记）
+<git-dir>/hooks/pre-push.d/10-author-drift-guard    本工具链入口
+<git-dir>/hooks/pre-push.d/99-existing              迁移的第三方 hook（如有）
+<git-dir>/hooks/author-drift-guard/                 versioned payload（含 manifest.json）
+```
+
+dispatcher 把 `"$@"` 和完整 stdin 原样转发给 `pre-push.d/` 下每个可执行子 hook（`LC_ALL=C` 顺序）；任一子 hook 失败则全部运行完毕后以首个非零退出码阻断 push。versioned payload 与 manifest 记录文件哈希，使安装版本可追踪、卸载可证明归属。
+
+### 生命周期操作
+
+```powershell
+powershell -File install.ps1 -Repo <repo路径> -Status     # 报告安装状态/版本一致性
+powershell -File install.ps1 -Repo <repo路径> -Update     # 原子更新 payload 与入口
+powershell -File install.ps1 -Repo <repo路径> -Uninstall  # 卸载 hook（恢复迁移的第三方 hook）
+```
+
+`./install.sh -r <repo>` 对应 `--status` / `--update` / `-u`。
+
+installer 不覆盖未知第三方 `pre-push`：发现冲突默认拒绝并给人工指引；只有显式 `--migrate-existing` / `-MigrateExisting` 才把既有 hook 迁移为 `pre-push.d/99-existing`（保留备份，链序最后执行）。`-Force` / `-f` 只对归属明确的冲突做备份后重建，**不能**绕过迁移确认——否则第三方 hook 会静默失效。若先装了本工具 dispatcher 再运行其他工具的安装器，后者可能因 `pre-push` 已存在而拒绝；此时可手动把对方的 hook 放进 `pre-push.d/`（建议命名 `20-<工具名>` 之类），或先卸载本工具再按其指引安装后重新安装本工具。
+
+Slice H 时代的扁平安装（`pre-push` shim + `author_drift_guard.py` + `mechanism.json` 直接在 hooks 目录）重新运行 installer 会自动备份并迁移到新布局。
 
 ## legacy 约定语法（当前 `main` 行为）
 
@@ -80,12 +107,16 @@ Git Bash / Linux / macOS 用 `./install.sh`（`-r <repo>` / `-u` 卸载）。ins
 
 ```powershell
 mklink /J "%USERPROFILE%\.agents\skills\author-drift-guard" "<本项目路径>\skill\author-drift-guard"
-copy hooks\pre-push <repo>\.git\hooks\pre-push
-copy hooks\author_drift_guard.py <repo>\.git\hooks\author_drift_guard.py
-copy mechanism.json <repo>\.git\hooks\mechanism.json
+mkdir <repo>\.git\hooks\author-drift-guard
+copy hooks\pre-push <repo>\.git\hooks\author-drift-guard\pre-push
+copy hooks\author_drift_guard.py <repo>\.git\hooks\author-drift-guard\author_drift_guard.py
+copy mechanism.json <repo>\.git\hooks\author-drift-guard\mechanism.json
+mkdir <repo>\.git\hooks\pre-push.d
+copy hooks\chain-entry <repo>\.git\hooks\pre-push.d\10-author-drift-guard
+copy hooks\dispatcher <repo>\.git\hooks\pre-push
 ```
 
-在 worktree、submodule 或自定义 `core.hooksPath` 仓库中，`.git\hooks` 不一定是真实 hook 目录；手动安装前应先运行 `git rev-parse --git-path hooks` 确认目标路径。
+手动布局缺少 manifest.json，后续 uninstall/update 无法证明归属，会被拒绝；建议始终用 installer。在 worktree、submodule 或自定义 `core.hooksPath` 仓库中，`.git\hooks` 不一定是真实 hook 目录；手动安装前应先运行 `git rev-parse --git-path hooks` 确认目标路径。
 
 支持的技能库目录：`~/.agents/skills`、`%APPDATA%/devin/skills`、`~/.codex/skills`、`~/.claude/skills`。
 

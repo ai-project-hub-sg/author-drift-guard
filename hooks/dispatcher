@@ -1,0 +1,86 @@
+#!/bin/sh
+# author-drift-guard:dispatcher:v1
+# author-drift-guard:dispatcher-strategy:aggregate
+#
+# 多 hook 链式 dispatcher(CR-0002 Slice D):
+# 把 "$@"(remote 名与 URL)和 stdin 原样转发给 pre-push.d/ 下每个可执行子 hook。
+# 首两行所有权/策略标记供 installer 安全识别;手工修改本文件会导致
+# 更新/卸载拒绝静默覆盖,除非显式 force。
+
+# 子 hook 失败策略(C2-D6 定案时写定):aggregate = 全部运行后聚合首个非零退出码;
+# fail-fast = 首个失败即终止。无论哪种都不得吞退出码。
+strategy=aggregate
+
+set -u
+
+self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
+if [ -z "$self_dir" ]; then
+    echo "author-drift-guard dispatcher: 无法解析自身目录,fail-closed" >&2
+    exit 1
+fi
+chain_dir="$self_dir/pre-push.d"
+
+# 空链/无链:直接放行,不消费 stdin。
+if [ ! -d "$chain_dir" ]; then
+    exit 0
+fi
+
+# stdin 是一次性流;必须缓冲后逐个子 hook 重放,保证每个子 hook 拿到完整原始输入。
+umask 077
+stdin_copy=''
+cleanup() {
+    if [ -n "$stdin_copy" ]; then
+        rm -f -- "$stdin_copy" 2>/dev/null
+    fi
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+stdin_copy=$(mktemp "${TMPDIR:-/tmp}/author-drift-guard-dispatcher.XXXXXX" 2>/dev/null)
+if [ -z "$stdin_copy" ] || [ ! -f "$stdin_copy" ]; then
+    echo "author-drift-guard dispatcher: 无法创建 stdin 缓冲文件,fail-closed" >&2
+    exit 1
+fi
+if ! cat >"$stdin_copy"; then
+    echo "author-drift-guard dispatcher: stdin 缓冲写入失败,fail-closed" >&2
+    exit 1
+fi
+
+# 确定顺序:LC_ALL=C 排序(glob 展开按 locale 排序,统一成 C)。
+LC_ALL=C
+export LC_ALL
+
+first_failure=0
+for child in "$chain_dir"/*; do
+    # 空目录时 glob 不展开,child 为字面量 *;不存在则跳过。
+    if [ ! -e "$child" ] && [ ! -L "$child" ]; then
+        continue
+    fi
+    name=${child##*/}
+    case "$name" in
+        *.sample)
+            echo "author-drift-guard dispatcher: skipping .sample entry: $name" >&2
+            continue
+            ;;
+    esac
+    if [ ! -f "$child" ]; then
+        echo "author-drift-guard dispatcher: skipping non-file entry: $name" >&2
+        continue
+    fi
+    if [ ! -x "$child" ]; then
+        echo "author-drift-guard dispatcher: skipping non-executable entry: $name" >&2
+        continue
+    fi
+    "$child" "$@" <"$stdin_copy"
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        if [ "$strategy" = "fail-fast" ]; then
+            exit "$rc"
+        fi
+        if [ "$first_failure" -eq 0 ]; then
+            first_failure=$rc
+        fi
+    fi
+done
+
+exit "$first_failure"

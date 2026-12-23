@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # author-drift-guard 安装脚本（Git Bash / Linux/macOS 通用）
 # 用法:
-#   ./install.sh                  # 仅挂载技能到各 agent 技能库
-#   ./install.sh -r <repo>        # 同时把 pre-push 钩子装入该仓库
-#   ./install.sh -u               # 移除挂载点
-#   ./install.sh -f               # 冲突路径移动到备份后重建（不删除原内容）
+#   ./install.sh                          # 仅挂载技能到各 agent 技能库
+#   ./install.sh -r <repo>                # 挂载技能并把 pre-push dispatcher+payload 装入该仓库
+#   ./install.sh -r <repo> --migrate-existing  # 显式同意把既有第三方 pre-push 迁移为 pre-push.d/99-existing
+#   ./install.sh -r <repo> --update       # 原子更新该仓库内已安装的 payload 与入口
+#   ./install.sh -r <repo> --status       # 报告该仓库安装状态与版本一致性
+#   ./install.sh -r <repo> -u             # 从该仓库卸载 hook（恢复迁移的第三方 hook）
+#   ./install.sh -u                       # 移除各技能库挂载点（不动任何仓库 hook）
+#   ./install.sh -f                       # 冲突/被修改组件先备份再重建（不删除原内容）
 set -euo pipefail
 project="$(cd "$(dirname "$0")" && pwd)"
 skill_src="$project/skill/author-drift-guard"
@@ -94,50 +98,15 @@ link_dir() {  # $1=target $2=src —— Windows 用 junction，否则 symlink
   return 1
 }
 
+python_cmd=()
 find_python() {
-  if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then return 0; fi
-  if command -v python >/dev/null 2>&1 && python -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then return 0; fi
-  if command -v py >/dev/null 2>&1 && py -3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then return 0; fi
+  if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then python_cmd=(python3); return 0; fi
+  if command -v python >/dev/null 2>&1 && python -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then python_cmd=(python); return 0; fi
+  if command -v py >/dev/null 2>&1 && py -3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then python_cmd=(py -3); return 0; fi
   return 1
 }
 
-resolve_hooks_dir() {
-  local repo="$1" hooks_dir
-  hooks_dir="$(git -C "$repo" rev-parse --git-path hooks 2>/dev/null)" || return 1
-  case "$hooks_dir" in
-    /*|[A-Za-z]:/*) ;;
-    *) hooks_dir="$repo/$hooks_dir" ;;
-  esac
-  printf '%s\n' "$hooks_dir"
-}
-
-copy_or_link() {
-  local src="$1" dst="$2"
-  if ln "$src" "$dst" 2>/dev/null; then
-    echo "hardlink: $dst"
-  else
-    cp -- "$src" "$dst"
-    echo "copy: $dst"
-  fi
-}
-
-install_payload_file() {
-  local src="$1" dst="$2"
-  if [ -e "$dst" ] || [ -L "$dst" ]; then
-    if cmp -s "$src" "$dst"; then
-      echo "already current: $dst"
-      return 0
-    fi
-    if [ "$force" != 1 ]; then
-      echo "error: 已存在不同文件，未覆盖: $dst（可用 -f 备份后重建）" >&2
-      return 1
-    fi
-    move_to_backup "$dst"
-  fi
-  copy_or_link "$src" "$dst"
-}
-
-repo=''; uninstall=0; force=0
+repo=''; uninstall=0; force=0; migrate_existing=0; do_update=0; do_status=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -r|--repo)
@@ -146,13 +115,27 @@ while [ $# -gt 0 ]; do
       ;;
     -u|--uninstall) uninstall=1 ;;
     -f|--force) force=1 ;;
-    -h|--help) sed -n '1,7p' "$0"; exit 0 ;;
+    --migrate-existing) migrate_existing=1 ;;
+    --update) do_update=1 ;;
+    --status) do_status=1 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) fail "未知参数: $1" ;;
   esac
   shift
 done
 
-if [ "$uninstall" = 1 ]; then
+mode_count=$((uninstall + do_update + do_status))
+if [ "$mode_count" -gt 1 ]; then
+  fail "-u/--update/--status 不能同时使用"
+fi
+if [ "$migrate_existing" = 1 ] && { [ "$uninstall" = 1 ] || [ "$do_update" = 1 ] || [ "$do_status" = 1 ]; }; then
+  fail "--migrate-existing 只能配合安装使用"
+fi
+if [ -z "$repo" ] && { [ "$do_update" = 1 ] || [ "$do_status" = 1 ] || [ "$migrate_existing" = 1 ]; }; then
+  fail "--update/--status/--migrate-existing 需要 -r <repo>"
+fi
+
+if [ "$uninstall" = 1 ] && [ -z "$repo" ]; then
   status=0
   for t in "${targets[@]}"; do
     if [ -L "$t" ]; then
@@ -174,6 +157,29 @@ if [ "$uninstall" = 1 ]; then
   exit "$status"
 fi
 
+# 仓库 hook 生命周期操作（status/update/uninstall/install）统一委托 deploy.py,
+# 与 install.ps1 共用同一实现,保证核心安全语义跨平台一致（CR-0002 C2-D5）。
+run_deploy() {
+  [ -d "$repo" ] || fail "仓库路径不存在: $repo"
+  git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "不是 git 仓库: $repo"
+  find_python || fail "未找到 Python >= 3.8；contract v2 hook 不能安全安装/操作"
+  local deploy_args=("$1" "$repo" "--source-root" "$project")
+  [ "$force" = 1 ] && deploy_args+=(--force)
+  [ "$migrate_existing" = 1 ] && deploy_args+=(--migrate-existing)
+  "${python_cmd[@]}" "$project/hooks/deploy.py" "${deploy_args[@]}"
+}
+
+if [ -n "$repo" ] && { [ "$uninstall" = 1 ] || [ "$do_update" = 1 ] || [ "$do_status" = 1 ]; }; then
+  if [ "$uninstall" = 1 ]; then
+    run_deploy uninstall
+  elif [ "$do_update" = 1 ]; then
+    run_deploy update
+  else
+    run_deploy status
+  fi
+  exit $?
+fi
+
 status=0
 for t in "${targets[@]}"; do
   link_dir "$t" "$skill_src" || status=1
@@ -181,36 +187,6 @@ done
 [ "$status" = 0 ] || exit "$status"
 
 if [ -n "$repo" ]; then
-  [ -d "$repo" ] || fail "仓库路径不存在: $repo"
-  git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "不是 git 仓库: $repo"
-  find_python || fail "未找到 Python >= 3.8；contract v2 hook 不能安全安装"
-
-  hooks_dir="$(resolve_hooks_dir "$repo")" || fail "无法解析 git hooks 路径: $repo"
-  mkdir -p "$hooks_dir"
-
-  payload_names=("pre-push" "author_drift_guard.py" "mechanism.json")
-  payload_sources=("$project/hooks/pre-push" "$project/hooks/author_drift_guard.py" "$project/mechanism.json")
-  conflicts=0
-  for i in "${!payload_names[@]}"; do
-    dst="$hooks_dir/${payload_names[$i]}"
-    src="${payload_sources[$i]}"
-    if [ -e "$dst" ] || [ -L "$dst" ]; then
-      if cmp -s "$src" "$dst"; then
-        :
-      elif [ "$force" = 1 ]; then
-        :
-      else
-        echo "error: hooks 路径已有不同文件，未覆盖: $dst（可用 -f 备份后重建）" >&2
-        conflicts=1
-      fi
-    fi
-  done
-  [ "$conflicts" = 0 ] || exit 1
-
-  for i in "${!payload_names[@]}"; do
-    install_payload_file "${payload_sources[$i]}" "$hooks_dir/${payload_names[$i]}"
-  done
-  chmod +x "$hooks_dir/pre-push" 2>/dev/null || true
-  echo "hook payload installed: $hooks_dir"
+  run_deploy install || exit $?
 fi
 echo done.

@@ -11,12 +11,13 @@
       "skill": "skill/author-drift-guard/SKILL.md",
       "installers": [
         "install.ps1",
-        "install.sh"
+        "install.sh",
+        "hooks/deploy.py"
       ]
     },
     "installed": {
-      "payload_dir": "<git-dir>/hooks/",
-      "entry": "<git-dir>/hooks/pre-push"
+      "payload_dir": "<git-dir>/hooks/author-drift-guard/",
+      "entry": "<git-dir>/hooks/pre-push.d/10-author-drift-guard"
     }
   },
   "profile": {

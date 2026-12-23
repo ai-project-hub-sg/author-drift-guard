@@ -148,11 +148,13 @@ class InstallerHotfixTests(unittest.TestCase):
 
         self.assertNotEqual(0, proc.returncode)
         self.assertEqual("unknown-hook\n", hook.read_text(encoding="utf-8"))
-        self.assertFalse((repo / ".git" / "hooks" / "author_drift_guard.py").exists())
-        self.assertIn("未覆盖", decode(proc.stderr))
+        self.assertFalse((repo / ".git" / "hooks" / "author-drift-guard").exists())
+        self.assertIn("拒绝覆盖", decode(proc.stderr))
 
     @unittest.skipUnless(BASH, "bash unavailable")
-    def test_sh_force_backs_up_unknown_pre_push_instead_of_deleting_it(self):
+    def test_sh_force_still_refuses_unknown_pre_push(self):
+        # CR-0002 C2-D4:迁移第三方 hook 必须显式 --migrate-existing;
+        # force 只解决归属明确的冲突,不能把第三方 hook 备份出局（否则它会静默失效）。
         repo = self.init_repo()
         hooks = repo / ".git" / "hooks"
         hook = hooks / "pre-push"
@@ -160,11 +162,9 @@ class InstallerHotfixTests(unittest.TestCase):
 
         proc = self.run_sh("-f", "-r", posixish(repo))
 
-        self.assertEqual(0, proc.returncode, decode(proc.stderr))
-        self.assertNotEqual("unknown-hook\n", hook.read_text(encoding="utf-8"))
-        backups = list(hooks.glob("pre-push.author-drift-guard-backup-*"))
-        self.assertEqual(1, len(backups))
-        self.assertEqual("unknown-hook\n", backups[0].read_text(encoding="utf-8"))
+        self.assertNotEqual(0, proc.returncode)
+        self.assertEqual("unknown-hook\n", hook.read_text(encoding="utf-8"))
+        self.assertFalse((hooks / "pre-push.d").exists())
 
     @unittest.skipUnless(BASH, "bash unavailable")
     def test_sh_success_installs_complete_payload(self):
@@ -174,11 +174,13 @@ class InstallerHotfixTests(unittest.TestCase):
 
         self.assertEqual(0, proc.returncode, decode(proc.stderr))
         hooks = repo / ".git" / "hooks"
-        for name in ["pre-push", "author_drift_guard.py", "mechanism.json"]:
+        self.assertTrue((hooks / "pre-push").exists())
+        self.assertIn("dispatcher", (hooks / "pre-push").read_text(encoding="utf-8"))
+        payload = hooks / "author-drift-guard"
+        for name in ["pre-push", "author_drift_guard.py", "mechanism.json", "manifest.json"]:
             with self.subTest(payload=name):
-                self.assertTrue((hooks / name).exists(), name)
-        self.assertEqual((ROOT / "hooks" / "pre-push").read_bytes(), (hooks / "pre-push").read_bytes())
-        self.assertEqual((ROOT / "mechanism.json").read_bytes(), (hooks / "mechanism.json").read_bytes())
+                self.assertTrue((payload / name).exists(), name)
+        self.assertTrue((hooks / "pre-push.d" / "10-author-drift-guard").exists())
 
     @unittest.skipUnless(BASH, "bash unavailable")
     def test_sh_missing_python_refuses_hook_install(self):
@@ -216,8 +218,9 @@ class InstallerHotfixTests(unittest.TestCase):
 
         self.assertEqual(0, proc.returncode, decode(proc.stderr))
         self.assertTrue((hooks_dir / "pre-push").exists())
-        self.assertTrue((hooks_dir / "author_drift_guard.py").exists())
-        self.assertTrue((hooks_dir / "mechanism.json").exists())
+        self.assertTrue((hooks_dir / "author-drift-guard" / "author_drift_guard.py").exists())
+        self.assertTrue((hooks_dir / "author-drift-guard" / "mechanism.json").exists())
+        self.assertTrue((hooks_dir / "pre-push.d" / "10-author-drift-guard").exists())
 
     @unittest.skipUnless(BASH, "bash unavailable")
     def test_sh_uninstall_removes_exact_legacy_payload_copy(self):
@@ -265,9 +268,12 @@ class InstallerHotfixTests(unittest.TestCase):
 
         self.assertEqual(0, proc.returncode, decode(proc.stderr))
         hooks = repo / ".git" / "hooks"
-        for name in ["pre-push", "author_drift_guard.py", "mechanism.json"]:
+        payload = hooks / "author-drift-guard"
+        for name in ["pre-push", "author_drift_guard.py", "mechanism.json", "manifest.json"]:
             with self.subTest(payload=name):
-                self.assertTrue((hooks / name).exists(), name)
+                self.assertTrue((payload / name).exists(), name)
+        self.assertIn("dispatcher", (hooks / "pre-push").read_text(encoding="utf-8"))
+        self.assertTrue((hooks / "pre-push.d" / "10-author-drift-guard").exists())
 
     @unittest.skipUnless(POWERSHELL and os.name == "nt", "Windows PowerShell unavailable")
     def test_ps_unknown_pre_push_is_not_overwritten(self):
@@ -279,7 +285,7 @@ class InstallerHotfixTests(unittest.TestCase):
 
         self.assertNotEqual(0, proc.returncode)
         self.assertEqual("unknown-hook\n", hook.read_text(encoding="utf-8"))
-        self.assertFalse((repo / ".git" / "hooks" / "author_drift_guard.py").exists())
+        self.assertFalse((repo / ".git" / "hooks" / "author-drift-guard").exists())
 
     @unittest.skipUnless(POWERSHELL and os.name == "nt", "Windows PowerShell unavailable")
     def test_ps_uninstall_removes_own_junction_without_deleting_skill_payload(self):
@@ -313,6 +319,75 @@ class InstallerHotfixTests(unittest.TestCase):
 
         self.assertNotEqual(0, proc.returncode)
         self.assertTrue(keep.exists())
+
+    @unittest.skipUnless(BASH, "bash unavailable")
+    def test_sh_hook_lifecycle_status_update_uninstall(self):
+        repo = self.init_repo()
+
+        proc = self.run_sh("-r", posixish(repo), "--status")
+        self.assertNotEqual(0, proc.returncode)
+        self.assertIn("not installed", decode(proc.stdout))
+
+        self.assertEqual(0, self.run_sh("-r", posixish(repo)).returncode)
+
+        proc = self.run_sh("-r", posixish(repo), "--status")
+        self.assertEqual(0, proc.returncode, decode(proc.stderr))
+        self.assertIn("status: ok", decode(proc.stdout))
+
+        proc = self.run_sh("-r", posixish(repo), "--update")
+        self.assertEqual(0, proc.returncode, decode(proc.stderr))
+        self.assertIn("already current", decode(proc.stdout))
+
+        proc = self.run_sh("-r", posixish(repo), "-u")
+        self.assertEqual(0, proc.returncode, decode(proc.stderr))
+        hooks = repo / ".git" / "hooks"
+        self.assertFalse((hooks / "pre-push").exists())
+        self.assertFalse((hooks / "author-drift-guard").exists())
+
+    @unittest.skipUnless(BASH, "bash unavailable")
+    def test_sh_migrate_existing_wiring(self):
+        repo = self.init_repo()
+        hook = repo / ".git" / "hooks" / "pre-push"
+        hook.write_text("#!/bin/sh\necho tp\n", encoding="utf-8")
+
+        proc = self.run_sh("-r", posixish(repo), "--migrate-existing")
+
+        self.assertEqual(0, proc.returncode, decode(proc.stderr))
+        self.assertTrue((repo / ".git" / "hooks" / "pre-push.d" / "99-existing").exists())
+
+    @unittest.skipUnless(POWERSHELL and os.name == "nt", "Windows PowerShell unavailable")
+    def test_ps_hook_lifecycle_status_update_uninstall(self):
+        repo = self.init_repo()
+
+        proc = self.run_ps("-Repo", str(repo), "-Status")
+        self.assertNotEqual(0, proc.returncode)
+
+        self.assertEqual(0, self.run_ps("-Repo", str(repo)).returncode)
+
+        proc = self.run_ps("-Repo", str(repo), "-Status")
+        self.assertEqual(0, proc.returncode, decode(proc.stderr) + decode(proc.stdout))
+        self.assertIn("status: ok", decode(proc.stdout))
+
+        proc = self.run_ps("-Repo", str(repo), "-Update")
+        self.assertEqual(0, proc.returncode, decode(proc.stderr) + decode(proc.stdout))
+        self.assertIn("already current", decode(proc.stdout))
+
+        proc = self.run_ps("-Repo", str(repo), "-Uninstall")
+        self.assertEqual(0, proc.returncode, decode(proc.stderr) + decode(proc.stdout))
+        hooks = repo / ".git" / "hooks"
+        self.assertFalse((hooks / "pre-push").exists())
+        self.assertFalse((hooks / "author-drift-guard").exists())
+
+    @unittest.skipUnless(POWERSHELL and os.name == "nt", "Windows PowerShell unavailable")
+    def test_ps_migrate_existing_wiring(self):
+        repo = self.init_repo()
+        hook = repo / ".git" / "hooks" / "pre-push"
+        hook.write_text("#!/bin/sh\necho tp\n", encoding="utf-8")
+
+        proc = self.run_ps("-Repo", str(repo), "-MigrateExisting")
+
+        self.assertEqual(0, proc.returncode, decode(proc.stderr) + decode(proc.stdout))
+        self.assertTrue((repo / ".git" / "hooks" / "pre-push.d" / "99-existing").exists())
 
 
 if __name__ == "__main__":
