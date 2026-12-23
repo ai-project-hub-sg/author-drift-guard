@@ -18,6 +18,21 @@ param(
     [switch]$Status
 )
 $ErrorActionPreference = 'Stop'
+
+# Windows PowerShell 5.1 自保:当本进程继承 pwsh 7 会话的环境启动时(典型场景:
+# 用户从 pwsh 终端调用 powershell -File install.ps1;CI windows runner 的默认 shell 即 pwsh),
+# PSModulePath 被 prepend PS7 模块路径,5.1 自动加载按序命中不兼容的 PS7 模块清单,
+# Get-FileHash 等 Utility cmdlet 报 not recognized(PowerShell/PowerShell#24630 已记录该干涉)。
+# 剥除组件名为 PowerShell 的 PS7 路径项(保留 WindowsPowerShell 与用户自定义路径),
+# 并确保 $PSHOME\Modules 在场;仅本进程内生效,不影响外部。
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    $cleanEntries = @($env:PSModulePath -split ';' | Where-Object {
+        $_ -and $_ -notmatch '(?i)(^|[\\/])PowerShell([\\/]|$)'
+    })
+    $pshomeModules = Join-Path $PSHOME 'Modules'
+    if ($cleanEntries -notcontains $pshomeModules) { $cleanEntries = @($pshomeModules) + $cleanEntries }
+    $env:PSModulePath = $cleanEntries -join ';'
+}
 $project   = Split-Path -Parent $MyInvocation.MyCommand.Path
 $skillSrc  = Join-Path $project 'skill\author-drift-guard'
 $skillName = 'author-drift-guard'

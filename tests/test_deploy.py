@@ -907,6 +907,39 @@ class ManifestSchemaTests(DeployTestCase):
             self.assertIsInstance(record["was_executable"], bool)
 
 
+@unittest.skipUnless(os.name == "posix", "POSIX executable-bit semantics")
+class PosixExecutableBitTests(DeployTestCase):
+    """POSIX 上 git 与 shell exec 都强制 x 位;MSYS 下该语义被模拟,
+    Windows 全绿也覆盖不到。CR-0003 CI 首轮 ubuntu 红色签名即 payload
+    pre-push 缺 x 位导致 chain entry exec EACCES(预存缺陷,见
+    docs/decisions/2026-12-23-cr-0003-ci-workflow-implementation.md §3)。"""
+
+    def assert_executable(self, path):
+        mode = os.stat(str(path)).st_mode
+        self.assertTrue(mode & 0o111, "not executable: %s (mode %o)" % (path, mode))
+
+    def assert_chain_executable(self, repo):
+        self.assert_executable(self.dispatcher_path(repo))
+        self.assert_executable(self.chain_dir(repo) / "10-author-drift-guard")
+        self.assert_executable(self.payload_dir(repo) / "pre-push")
+
+    def test_install_marks_shell_payload_executable(self):
+        repo = self.init_repo()
+        self.deploy("install", repo)
+        self.assert_chain_executable(repo)
+
+    def test_update_preserves_executable_bits(self):
+        repo = self.init_repo()
+        source_copy = self.copy_source()
+        self.run_cmd([sys.executable, str(DEPLOY), "install", str(repo), "--source-root", str(source_copy)])
+        shim = source_copy / "hooks" / "pre-push"
+        write_bytes(shim, shim.read_bytes() + b"# v2-line\n")
+
+        self.run_cmd([sys.executable, str(DEPLOY), "update", str(repo), "--source-root", str(source_copy)])
+
+        self.assert_chain_executable(repo)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
