@@ -119,7 +119,7 @@
 
 ## 7.1 约束区扫描范围
 
-无论配置模式还是 legacy fallback，email hygiene 都会扫描所有 tracked worktree 文件中的 `CONSTRAINTS:BEGIN/END` 标记块。普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫描。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时必须 fail-closed。
+无论配置模式还是 legacy fallback，email hygiene 都会扫描所有 tracked worktree 文件中的 `CONSTRAINTS:BEGIN/END` 标记块。普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫描。标记行必须是独立指令行（可选 Markdown `>` 引用前缀）：裸 `CONSTRAINTS:BEGIN` / `CONSTRAINTS:END` 或完整 HTML 注释 `<!-- CONSTRAINTS:BEGIN -->` / `<!-- CONSTRAINTS:END -->`。行内提及、代码字符串中的转义示例不算标记；形似但无法完整解析的指令行 fail-closed。独立指令行即使出现在文档示例或 fenced code 中也会被当作标记，示例应避免写成独立指令行。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时必须 fail-closed。
 
 ## 8. 示例
 

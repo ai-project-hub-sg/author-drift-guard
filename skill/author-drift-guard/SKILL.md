@@ -58,7 +58,7 @@ description: 在任何会向远端仓库推送提交的 git push 执行前拦截
 
 ## 约束区扫描边界
 
-核心会扫描所有 tracked worktree 文件中的 `CONSTRAINTS:BEGIN/END` 标记块；普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫。无标记 legacy 身份块只按 AGENTS* 兼容路径扫描。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时必须 fail-closed，不得静默跳过。
+核心会扫描所有 tracked worktree 文件中的 `CONSTRAINTS:BEGIN/END` 标记块；普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫。无标记 legacy 身份块只按 AGENTS* 兼容路径扫描。标记行必须是独立指令行（可选 Markdown `>` 引用前缀）：裸 `CONSTRAINTS:BEGIN` / `CONSTRAINTS:END` 或完整 HTML 注释 `<!-- CONSTRAINTS:BEGIN -->` / `<!-- CONSTRAINTS:END -->`。行内提及、代码字符串中的转义示例不算标记；形似但无法完整解析的指令行 fail-closed。独立指令行即使出现在文档示例或 fenced code 中也会被当作标记，示例应避免写成独立指令行。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时必须 fail-closed，不得静默跳过。
 
 ## 扫描方式：必须调用核心 CLI
 

@@ -415,29 +415,58 @@ class FileScan:
     outside_roster_lines: int = 0
 
 
+def strip_markdown_quote(line: str) -> str:
+    stripped = line.lstrip()
+    while stripped.startswith(">"):
+        stripped = stripped[1:].lstrip()
+    return stripped
+
+
+def constraint_marker_kind(line: str) -> Optional[str]:
+    stripped = strip_markdown_quote(line).strip()
+    if stripped == "CONSTRAINTS:BEGIN":
+        return "begin"
+    if stripped == "CONSTRAINTS:END":
+        return "end"
+    match = re.fullmatch(r"<!--\s*CONSTRAINTS:(BEGIN|END)\s*-->", stripped)
+    if match:
+        return match.group(1).lower()
+    return None
+
+
+def malformed_constraint_marker(line: str) -> bool:
+    if constraint_marker_kind(line):
+        return False
+    stripped = strip_markdown_quote(line).strip()
+    return bool(
+        re.match(r"^CONSTRAINTS:", stripped)
+        or re.match(r"^<!--\s*CONSTRAINTS:", stripped)
+    )
+
+
 def constraint_regions(lines: List[str], relpath: str, include_legacy_blocks: bool = True) -> Tuple[List[Tuple[int, str]], List[str], bool]:
-    begin_lines = [i for i, line in enumerate(lines, 1) if "CONSTRAINTS:BEGIN" in line]
-    end_lines = [i for i, line in enumerate(lines, 1) if "CONSTRAINTS:END" in line]
     errors = []
     constraint_lines = []
-    has_markers = bool(begin_lines or end_lines)
-    if has_markers:
-        in_block = False
-        for lineno, line in enumerate(lines, 1):
-            has_begin = "CONSTRAINTS:BEGIN" in line
-            has_end = "CONSTRAINTS:END" in line
-            if has_begin and in_block:
-                errors.append("%s:%d CONSTRAINTS 标记嵌套" % (relpath, lineno))
-            if has_end and not in_block:
-                errors.append("%s:%d CONSTRAINTS:END 没有对应 BEGIN" % (relpath, lineno))
-            if has_begin and not in_block:
-                in_block = True
-            if in_block:
-                constraint_lines.append((lineno, line))
-            if has_end and in_block:
-                in_block = False
+    has_markers = any(constraint_marker_kind(line) for line in lines)
+    in_block = False
+    for lineno, line in enumerate(lines, 1):
+        kind = constraint_marker_kind(line)
+        has_begin = kind == "begin"
+        has_end = kind == "end"
+        if malformed_constraint_marker(line):
+            errors.append("%s:%d CONSTRAINTS 标记行无法解析" % (relpath, lineno))
+        if has_begin and in_block:
+            errors.append("%s:%d CONSTRAINTS 标记嵌套" % (relpath, lineno))
+        if has_end and not in_block:
+            errors.append("%s:%d CONSTRAINTS:END 没有对应 BEGIN" % (relpath, lineno))
+        if has_begin and not in_block:
+            in_block = True
         if in_block:
-            errors.append("%s CONSTRAINTS:BEGIN 未闭合" % relpath)
+            constraint_lines.append((lineno, line))
+        if has_end and in_block:
+            in_block = False
+    if in_block:
+        errors.append("%s CONSTRAINTS:BEGIN 未闭合" % relpath)
 
     legacy_lines = []
     for idx, line in enumerate(lines if include_legacy_blocks else []):
@@ -463,10 +492,7 @@ def constraint_regions(lines: List[str], relpath: str, include_legacy_blocks: bo
 
 
 def unquote_line(line: str) -> str:
-    stripped = line.lstrip()
-    if stripped.startswith(">"):
-        stripped = stripped[1:].lstrip()
-    return stripped
+    return strip_markdown_quote(line)
 
 
 def scan_identity_file(root: Path, relpath: str, include_legacy_blocks: bool = True, parse_legacy_policy: bool = True, check_outside_roster_lines: bool = True) -> FileScan:

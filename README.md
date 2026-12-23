@@ -43,7 +43,7 @@
 - reflog 没有 push transaction id；同一秒内的独立 push 可能被合并为一个 baseline 时间戳组或导致 ambiguous，单个 push 若跨秒写多个 ref 也可能被拆成多个候选组。reflog 读取失败、存在不可解析行、时间戳倒退或 pre-state 无法可靠重建时，宁可要求人工确认，也不静默回退到更早 baseline。tag-only push 不更新 baseline；删除 ref 不触发检查。
 - remote-tracking view 陈旧、目标 remote 缺少标准 branch tracking refspec，或 `pushurl` 与 fetch URL 无法证明指向同一目标时，不再信任 remote-tracking negative refs；按全量扫描降级为一次人为确认。push by URL/path 且无法映射 configured remote 时，同样按无 baseline + 全量扫描降级确认；此时事件中的 commit count 是保守扫描集大小，不保证等于实际新引入数。额外 fetch refspec 不妨碍。
 - 配置/roster 权威快照来自 hook 执行时当前 worktree；未提交修改会影响本次判定，hook 不验证这些修改是否包含在待推 commit 中。
-- CONSTRAINTS email hygiene 扫描所有 tracked worktree 文件中的标记块；普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时 fail-closed。
+- CONSTRAINTS email hygiene 扫描所有 tracked worktree 文件中的标记块；普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫。标记行必须是独立指令行（可选 Markdown `>` 引用前缀）：裸 `CONSTRAINTS:BEGIN` / `CONSTRAINTS:END` 或完整 HTML 注释 `<!-- CONSTRAINTS:BEGIN -->` / `<!-- CONSTRAINTS:END -->`。行内提及、代码字符串中的转义示例不算标记；形似但无法完整解析的指令行 fail-closed。独立指令行即使出现在文档示例或 fenced code 中也会被当作标记，示例应避免写成独立指令行。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时 fail-closed。
 - `AGENTS.md` 是稳定规则入口；contract v2 配置模式推荐机器可读 roster 文件，`agents-md-legacy-lines` 仅是迁移兼容格式。
 - Python 3.8+ 是 contract v2 候选实现的硬依赖；安装期会预检，运行时缺失会 fail-closed 并阻断 push。
 - 生产 hook 不提供 `AUTHOR_DRIFT_GUARD_ANSWER` 类环境变量自动应答面。Windows 上 native Python 只有在 stdout/stderr 呈现真实终端特征时才使用 `CONIN$/CONOUT$`；mintty、输出被捕获或无控制台环境可能被保守视为无 tty 并阻断，agent-mediated 确认路径不受影响。

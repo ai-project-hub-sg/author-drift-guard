@@ -38,7 +38,7 @@
 | roster schema | verified-local | v1 文档、line schema、示例/fixture、JSONL 错误矩阵和精确匹配测试通过 |
 | confirmation event schema | verified-local | v1 文档、JSON Schema、示例、生成事件闭集形状、tips 省略、`baseline_ambiguous` 必填字段、reason 预览与隐私测试通过 |
 | §6 core behavior | verified-local | Python 核心与薄 shim 已实现；条款映射见 §3 |
-| tests | verified-local | 110 个隔离合成测试通过；证据记录见 §5 |
+| tests | verified-local | 113 个隔离合成测试通过；证据记录见 §5 |
 | independent adjudication | decided | baseline、policy、constraint scope、reason preview、证据门槛与 CR-0002 边界均已由用户裁决 |
 | final human review | pending | 用户尚未对本版实现/证据作最终逐项复审；复审通过前不得宣称最终 conforming |
 
@@ -80,8 +80,8 @@
 
 | 要求 | 测试 ID | 状态 | 证据 |
 |---|---|---|---|
-| CONSTRAINTS 标记块 email token 硬错误 | `ADG-S63-001` | verified | `test_constraint_email_even_when_equal_to_config_but_outside_block_is_ignored`、`test_constraint_marker_structure_errors`、`test_tracked_marked_constraint_blocks_outside_agents_are_scanned` |
-| 扫描所有 tracked CONSTRAINTS 标记块；普通正文、untracked 文件和非 AGENTS 无标记 legacy 块不扫 | `ADG-S63-002` | verified | `test_untracked_or_unmarked_document_prose_is_not_scanned`、`test_unmarked_legacy_block_in_non_agents_document_is_ignored`、`test_config_mode_agents_roster_prose_outside_legacy_block_is_ignored`、`test_nested_tracked_agents_legacy_block_is_scanned` |
+| CONSTRAINTS 标记块 email token 硬错误 | `ADG-S63-001` | verified | `test_constraint_email_even_when_equal_to_config_but_outside_block_is_ignored`、`test_constraint_marker_structure_errors`、`test_tracked_marked_constraint_blocks_outside_agents_are_scanned`、`test_malformed_constraint_marker_directive_line_fails_closed` |
+| 扫描所有 tracked CONSTRAINTS 标记块；普通正文、untracked 文件和非 AGENTS 无标记 legacy 块不扫 | `ADG-S63-002` | verified | `test_untracked_or_unmarked_document_prose_is_not_scanned`、`test_unmarked_legacy_block_in_non_agents_document_is_ignored`、`test_config_mode_agents_roster_prose_outside_legacy_block_is_ignored`、`test_nested_tracked_agents_legacy_block_is_scanned`、`test_constraint_marker_mentions_in_prose_and_source_strings_are_not_directives`、`test_blockquoted_constraint_markers_are_directives` |
 | 二进制/不可读标记文件 fail-closed | `ADG-S63-003` | verified | `test_binary_marked_file_fails_closed_instead_of_being_silent`、`test_nul_only_marked_file_is_binary_even_if_utf8_decodable`、`test_symlink_check_precedes_missing_file_check`、`test_tracked_agents_escape_through_parent_realpath_fails_closed` |
 | roster 多权威或不可解析硬错误 | `ADG-S63-004` | verified | `test_config_undeclared_and_multiauthority_roster_lines_are_structural`、`test_invalid_legacy_roster_line_is_structural_error`、`test_jsonl_strict_blank_line_duplicate_entry_and_exact_matching` |
 | repo-local mechanism 缺 local `user.*` 硬错误 | `ADG-S63-005` | verified | `test_repo_local_missing_and_transition_state` |
@@ -134,11 +134,12 @@
 11. 删除 ref 不触发；tag-only push 不更新 baseline。
 12. 配置/roster 权威快照来自 hook 执行时当前 worktree；未提交修改会影响判定，hook 不验证这些修改是否包含在待推 commit 中。
 13. `AGENTS.md` 是稳定规则入口；contract v2 配置模式推荐机器可读 roster 文件，`agents-md-legacy-lines` 仅是迁移兼容格式。
-14. Python 3 是硬依赖；安装期应预检，运行时缺失会 fail-closed 并阻断 push。Windows native Python 只有在 stdout/stderr 呈现真实终端特征时才使用 `CONIN$/CONOUT$`；mintty、输出被捕获或无控制台环境可能被保守视为无 tty 并阻断。
-15. 生产 hook 不提供 `AUTHOR_DRIFT_GUARD_ANSWER` 类环境变量自动应答面。
-16. `allow_any` 只豁免名单门，不豁免 baseline 门与结构硬错误；`allow_any` 与 `require_unify` 都是 legacy/non-conforming migration modes，唯一 conforming policy 是 `ask_each_time`。
-17. `require_unify` 硬阻断不是设备绑定，也不能冒充 §6.3 默认“暂停 + 人为确认”行为。
-18. 本工具不是 server-side enforcement。
+14. CONSTRAINTS 标记行必须是独立指令行（可选 Markdown 引用前缀，裸指令或完整 HTML 注释）；行内提及和代码字符串转义示例不算标记，形态接近但无法完整解析的指令行 fail-closed。独立指令行即使出现在文档示例/fenced code 中也会被当作标记。
+15. Python 3 是硬依赖；安装期应预检，运行时缺失会 fail-closed 并阻断 push。Windows native Python 只有在 stdout/stderr 呈现真实终端特征时才使用 `CONIN$/CONOUT$`；mintty、输出被捕获或无控制台环境可能被保守视为无 tty 并阻断。
+16. 生产 hook 不提供 `AUTHOR_DRIFT_GUARD_ANSWER` 类环境变量自动应答面。
+17. `allow_any` 只豁免名单门，不豁免 baseline 门与结构硬错误；`allow_any` 与 `require_unify` 都是 legacy/non-conforming migration modes，唯一 conforming policy 是 `ask_each_time`。
+18. `require_unify` 硬阻断不是设备绑定，也不能冒充 §6.3 默认“暂停 + 人为确认”行为。
+19. 本工具不是 server-side enforcement。
 
 ## 5. 2026-12-23 本地证据记录
 
@@ -147,8 +148,8 @@
 commit：本报告所在提交（测试在提交前工作区执行；提交后可用该提交 tree 离线复现）
 平台 / Python / git 版本：MINGW64_NT-10.0-26300 x86_64；Python 3.14.7；git 2.56.1.windows.2；Windows PowerShell 5.1.26100.10248
 命令：python -m unittest discover -s tests -v
-结果：110 tests / OK / 82.614s
-输出摘要：Python 核心、reflog-assisted baseline、constraint scan scope、worktree realpath escape、reason preview、Windows/POSIX tty 边界、pushurl/refspec 降级、degraded view 全量扫描防 under-scan、bare repository fail-closed、lazy-fetch 禁止、接口 artifact、installer hotfix 全部通过；sha256 测试实际执行且通过；PowerShell installer 测试实际执行且通过
+结果：113 tests / OK / 78.885s
+输出摘要：Python 核心、reflog-assisted baseline、constraint scan scope、worktree realpath escape、reason preview、Windows/POSIX tty 边界、pushurl/refspec 降级、degraded view 全量扫描防 under-scan、CONSTRAINTS 独立指令行词法边界、bare repository fail-closed、lazy-fetch 禁止、接口 artifact、installer hotfix 全部通过；sha256 测试实际执行且通过；PowerShell installer 测试实际执行且通过
 未覆盖/失败项：无失败；限制见下方残余缺口
 ```
 
@@ -180,6 +181,6 @@ commit：
 
 ## 7. 当前结论
 
-按 V2-S1/V2-E1 的独立演进边界，本地 mechanism implementation 已具备进入用户最终复审的条款级证据：接口 artifact、Python 核心、薄 shim、installer 安全 hotfix 和 110 个隔离测试均可离线复现。上游澄清不再是 blocker；若未来上游或 consumer 协同语义与本地裁决冲突，另开 issue/CR 处理。
+按 V2-S1/V2-E1 的独立演进边界，本地 mechanism implementation 已具备进入用户最终复审的条款级证据：接口 artifact、Python 核心、薄 shim、installer 安全 hotfix 和 113 个隔离测试均可离线复现。上游澄清不再是 blocker；若未来上游或 consumer 协同语义与本地裁决冲突，另开 issue/CR 处理。
 
 当前仍不得宣称最终 conforming，原因是用户尚未复审这一版证据。复审通过后，可把状态升级为 self-assessed conforming implementation；merge、release、issue 评论和跨仓 dogfooding 仍需单独授权。

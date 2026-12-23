@@ -359,6 +359,51 @@ class ConformanceGapTests(GuardTestCase):
                 scan = adg.scan_identity_file(repo, "AGENTS.md")
                 self.assertTrue(scan.marker_errors, label)
 
+    def test_constraint_marker_mentions_in_prose_and_source_strings_are_not_directives(self):
+        repo = self.init_repo()
+        literal_nl = chr(92) + "n"
+        sample_lines = [
+            "说明：`CONSTRAINTS:BEGIN/END` 只是行内示例。",
+            "code = " + chr(34) + "CONSTRAINTS:BEGIN" + literal_nl + "contact Someone <someone@example.com>" + literal_nl + "CONSTRAINTS:END" + literal_nl + chr(34),
+            "data = b" + chr(34) + "CONSTRAINTS:BEGIN" + literal_nl + chr(34),
+        ]
+        write(repo / "spec.md", chr(10).join(sample_lines) + chr(10))
+
+        scan = adg.scan_identity_file(repo, "spec.md")
+
+        self.assertEqual([], scan.marker_errors)
+        self.assertEqual([], scan.email_violations)
+        self.assertEqual(0, scan.roster_line_count)
+
+    def test_malformed_constraint_marker_directive_line_fails_closed(self):
+        repo = self.init_repo()
+        cases = {
+            "bare with suffix": "CONSTRAINTS:BEGIN extra" + chr(10),
+            "html missing close": "<!-- CONSTRAINTS:BEGIN" + chr(10),
+            "html with suffix": "<!-- CONSTRAINTS:END --> trailing" + chr(10),
+        }
+        for label, text in cases.items():
+            with self.subTest(marker_error=label):
+                write(repo / "AGENTS.md", text)
+                scan = adg.scan_identity_file(repo, "AGENTS.md")
+                self.assertTrue(scan.marker_errors, label)
+
+    def test_blockquoted_constraint_markers_are_directives(self):
+        repo = self.init_repo()
+        write(
+            repo / "AGENTS.md",
+            chr(10).join([
+                "> <!-- CONSTRAINTS:BEGIN -->",
+                "> contact Someone <someone@example.com>",
+                "> <!-- CONSTRAINTS:END -->",
+            ]) + chr(10),
+        )
+
+        scan = adg.scan_identity_file(repo, "AGENTS.md")
+
+        self.assertEqual([], scan.marker_errors)
+        self.assertTrue(scan.email_violations)
+
     def test_config_mode_agents_roster_prose_outside_legacy_block_is_ignored(self):
         repo = self.init_repo()
         self.write_config_mode(repo)

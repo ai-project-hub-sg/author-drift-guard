@@ -309,7 +309,7 @@ tests/
 
 约束区识别规则：
 
-1. `CONSTRAINTS:BEGIN/END` 是机器可发现标记：扫描所有 tracked worktree 文件中的标记区块；多个区块都扫描；未闭合、嵌套或标记结构不可判定时硬报错。普通文档正文、untracked 普通文档、无标记非 AGENTS 文件不扫。
+1. `CONSTRAINTS:BEGIN/END` 是机器可发现标记：扫描所有 tracked worktree 文件中的标记区块；多个区块都扫描；未闭合、嵌套或标记结构不可判定时硬报错。普通文档正文、untracked 普通文档、无标记非 AGENTS 文件不扫。标记行必须是独立指令行（可选 Markdown `>` 引用前缀）：裸 `CONSTRAINTS:BEGIN` / `CONSTRAINTS:END` 或完整 HTML 注释 `<!-- CONSTRAINTS:BEGIN -->` / `<!-- CONSTRAINTS:END -->`。行内提及、代码字符串中的转义示例不算标记；形似但无法完整解析的指令行 fail-closed。独立指令行即使出现在文档示例或 fenced code 中也会被当作标记，示例应避免写成独立指令行。
 2. 无标记的 legacy 仓库：仅扫描 AGENTS* 兼容路径中的“贡献者身份约定 / Author Identity Policy”块引用块（从该标题行起连续 `>` 行至首个非引用行），不得扫描全文件。根 `AGENTS.md` / `AGENTS.override.md` 保留历史兼容；nested AGENTS 文件只有在 tracked 时才参与 roster/email hygiene。项目级 legacy policy 只由根 `AGENTS.md` / `AGENTS.override.md` 决定，nested 文件中的 policy 行不作为项目级权威。
 3. 配置声明 `agents-md-legacy-lines` 时，声明路径即使不是 AGENTS 文件也按 legacy roster 文件扫描；其他路径不继承该例外。
 4. 标记文件不可读、非 UTF-8、为 symlink、realpath 跳出 worktree 或二进制形态无法安全解析时 fail-closed；不得静默跳过。
