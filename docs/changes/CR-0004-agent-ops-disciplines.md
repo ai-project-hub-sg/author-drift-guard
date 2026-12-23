@@ -20,7 +20,7 @@
 
 关键设计定案（细节见 §3）：
 
-1. 认证 fallback 顺序：gh CLI → Windows 凭据管理器按账号别名命名的 generic credential（本仓库 owner 账号对应别名 `github-ai`）→ 问用户；禁止静默使用 GCM 的 `git:https://github.com` 条目。
+1. 认证 fallback 顺序：gh CLI → Windows 凭据管理器 generic credential（账号→别名映射存于本机不进 git 的配置文件 `~/.github-ops-aliases`）→ 问用户；禁止静默使用 GCM 的 `git:https://github.com` 条目。文档本身不含任何机器/仓库特定值，可原样镜像到任何下游（§3.2）。
 2. 用前必验：`GET /user` 比对 login 加仓库 permissions，不一致停下来问用户。
 3. 编码三纪律：CJK 不内联进生成的脚本（E1）、用编码明确的运行时（E2）、写后回读校验（E3）。
 4. AGENTS.md 增加两行入口，使所有会话继承。
@@ -40,9 +40,9 @@ D1（指引文档的同步范围）：B
 
 以下均为【已核实】：
 
-- 本机无 gh CLI；git push 走 SSH（`github-ai` host alias），SSH key 不能用于 REST API（issue #9 事实 1、2）。
+- 本机无 gh CLI；git push 走 SSH（本机 ssh config 的 host alias），SSH key 不能用于 REST API（issue #9 事实 1、2）。
 - Windows 凭据管理器里 GCM 维护的 `git:https://github.com` 条目属于另一个个人账号，对本仓库只有只读权限（issue #9 事实 3）。
-- 按账号别名存放的 generic credential 存在且可用：别名 `github-ai` 经 CredRead 读取后 `GET /user` 返回 login `ai-project-hub-sg`，与仓库 owner 一致；对仓库 permissions 为 admin/maintain/push/triage/pull 全 true（2026-12-23 本分支实施中实测，证据见实施决策记录 E1、E2）。
+- 按账号别名存放的 generic credential 存在且可用：从 remote 派生 owner → 本机配置文件查别名 → CredRead 读取 → `GET /user` 验证，端到端链路逐环实测为真，login 与仓库 owner 一致；对仓库 permissions 为 admin/maintain/push/triage/pull 全 true（2026-12-23 本分支实施中实测，证据见实施决策记录 E1、E2、E6）。
 - issue #9 标题乱码事故的机制链已在 issue #10 中复盘确认：无 BOM 脚本被 PowerShell 5.1 按 cp936 解码，内联中文字面量在解码阶段损坏不可逆。
 - 本仓库已有两个正面实例：`install.ps1` 的 UTF-8 带 BOM 实践（commit `ce2d754` 修复同类坑）；CR-0003 CI 工作流的 `PYTHONUTF8=1`（解决 en-US runner 上 stdio 编码不确定性）。
 - 两份指引引用的全部 API 路径（`/user`、仓库 permissions、`actions/runs`、`jobs`、`check-runs`）于 2026-12-23 在本机以只读方式实测通过（证据见实施决策记录 E1–E4）。
@@ -77,15 +77,26 @@ issue #10 曾建议编码纪律「并入 issue #9 规划的文档，或与其并
 - 编码文档不反向依赖 GitHub 文档，其案例虽取自 GitHub 事故，但纪律本身按通用边界表述；
 - 两份文档各自有独立的「什么时候必读」，单独拿一份也能正确执行。
 
-### 3.2 agent-github-operations.md 结构
+### 3.2 机器/仓库特定值外置与可移植性
 
-§0 速查清单（七步）；§1 定身份（owner 为默认，拿不准问用户）；§2 fallback 顺序（gh CLI → 别名 credential → 问用户）加禁止事项（GCM 条目、枚举凭据、SSH 混用）；§3 token 卫生（仅内存、绝不打印/落盘、用完即弃）；§4 用前验证（`/user` 比对 login、permissions、失败问用户）；§5 最小 API 路径表（含必带头部）；§6 授权边界提醒（API 能力不等于授权）；§7 CredRead 参考实现（纯 ASCII，含 UTF-16/UTF-8 blob 探测）；§8 已验证样本指向实施决策记录。
+初稿文档把本机具体值（owner 账号名、凭据别名、SSH host alias）直接写进了正文。用户复审指出两处问题：一是这与本地具体实现耦合——canonical 文档不应包含机器特定实现细节，具体值应放在不进 git 的本机配置；二是若同步下游，每份拷贝都得改文档，不合理。据此 v2 重构：
 
-### 3.3 cjk-encoding-discipline.md 结构
+- **目标身份不写死**：从 `git remote get-url origin` 派生 owner，SSH 与 HTTPS 两种形态都有解析规则；
+- **账号→凭据别名映射外置**：本机配置文件 `~/.github-ops-aliases`（key=value 行格式），不进 git、不含 secret、由用户维护；文件缺失或缺条目时 agent 停下来问用户；
+- **文档正文不出现任何机器/仓库特定值**：账号名、别名、host alias、本机路径一律不写；示例用 example-account/example-alias 这类显然的占位；
+- **效果**：文档可以原样镜像到任何下游（姊妹仓、用户级配置、其他机器），零修改——D1（指引文档的同步范围）选项 B/C 的成本因此大降。
+
+为什么选机器级配置文件而非每仓库 .env：凭据别名是机器状态（凭据管理器是机器级设施），不是仓库状态；每仓库 .env 会把同一份机器状态复制 N 份，制造漂移源。唯一仓库特异的部分（目标身份）已从 remote 自动派生，不需要任何配置文件。本机已按格式建立该文件并端到端实测（证据 E6），但它不是本仓交付物——不进 git 正是设计本身。
+
+### 3.3 agent-github-operations.md 结构
+
+§0 速查清单；§1 定身份（从 remote URL 派生 owner，拿不准问用户）；§2 fallback 顺序（gh CLI → 配置文件查别名加 CredRead → 问用户）加 `~/.github-ops-aliases` 格式与纪律（不进 git、不含 secret、用户维护）加禁止事项（GCM 条目、枚举凭据、SSH 混用）；§3 token 卫生（仅内存、绝不打印/落盘、用完即弃）；§4 用前验证（`/user` 比对 login、permissions、失败问用户）；§5 最小 API 路径表（含必带头部）；§6 授权边界提醒（API 能力不等于授权）；§7 参考实现（纯 ASCII：remote 派生 owner、配置文件解析、CredRead 加 UTF-16/UTF-8 blob 探测、验证链）；§8 已验证样本指向实施决策记录。全文不含机器/仓库特定值，头部声明可移植性约定。
+
+### 3.4 cjk-encoding-discipline.md 结构
 
 §0 三条纪律速查；§1 机制（编码边界链，默认编码不可信）；§2 事故与正面案例（issue #9 标题事故、install.ps1 BOM、CI PYTHONUTF8——证明问题是通用类而非单一工具）；§3 三纪律详述（E1 不内联加做法步骤、E2 编码明确运行时加 BOM 例外、E3 回读校验含 API 与文件两种形态）；§4 显示乱码不等于数据乱码（防止误判与过度修复）；§5 常见边界检查表；§6 已验证样本。
 
-### 3.4 AGENTS.md 入口
+### 3.5 AGENTS.md 入口
 
 在 `## 项目说明` 后新增 `## agent 操作纪律` 小节，两行分别指向两份文档并各用一句话说明触发场景。不改动既有约定解析字段与政策块。
 
@@ -96,7 +107,7 @@ issue #10 曾建议编码纪律「并入 issue #9 规划的文档，或与其并
 | # | issue 要求 | 处置 |
 |---|---|---|
 | 1 | 操作前先确定目标账号身份 | GitHub 文档 §1 |
-| 2 | token 存放约定：generic credential 按账号别名命名 | GitHub 文档 §2 第 2 级 |
+| 2 | token 存放约定：generic credential 按账号别名命名 | GitHub 文档 §2 第 2 级加 `~/.github-ops-aliases` 映射文件机制 |
 | 3 | 读取方式（CredRead/P/Invoke）与卫生规则 | §2、§3、§7 参考实现 |
 | 4 | 用前 `GET /user` 验证 login 与 permissions，不一致停下来问用户 | §4 |
 | 5 | 最小 API 路径：开 PR、开 issue、查 workflow run/check | §5 表 |
@@ -123,7 +134,7 @@ issue #10 曾建议编码纪律「并入 issue #9 规划的文档，或与其并
 - **选项 C：同时同步姊妹仓库 ai-signature-guard**。该仓 agent 同样要在 GitHub 上操作。代价：三处并存漂移风险更大；且姊妹仓的引用形态（全文复制还是指向本仓）需要另定。
 - **未明确答复时**：按 A 处理——仅本仓，不动任何地方。
 
-推荐 B 的理由：两份文档的内容几乎没有仓库特定性（唯一仓库特定的只有 owner 账号名与别名名的对应，本身已是机器级约定）；但 B 与 C 都涉及本仓之外的写入，按授权边界必须由用户逐项明确，故默认保守。
+推荐 B 的理由：v2 后两份文档已无任何机器/仓库特定值，镜像到下游是零修改的纯复制，同步成本低且不会因各自编辑而漂移——用户在复审中指出的「每个下游都得改文档」问题已消除；但 B 与 C 都涉及本仓之外的写入，按授权边界必须由用户逐项明确，故默认保守。
 
 实施中已裁决、无需用户再定的设计点（记录备查）：两文档分离（用户直接裁决）；编码案例引用 GitHub 事故但纪律按通用表述（文档结构技术细节）。
 
@@ -138,7 +149,7 @@ issue #10 曾建议编码纪律「并入 issue #9 规划的文档，或与其并
 
 - 【未验证】非 Windows 平台的凭据获取无任何约定（文档如实写明「问用户」）；macOS/Linux 会话仍需人工介入——这是事实陈述而非缺陷，但是真实缺口。
 - 【建议】工具化封装（CredRead 参考实现固化为本仓脚本或用户级 helper）可能进一步降低重踩率；本 CR 不做，留作后续决策点——理由是文档先行可验证约定本身是否稳定，过早封装会冻结未经验证的细节。
-- 【已核实】凭据别名约定目前只存在于本指引文档与用户口头确认，若用户重装系统或更换机器，约定需要重建——文档对此无能为力，如实记录。
+- 【已核实】账号→别名映射存于本机配置文件 `~/.github-ops-aliases`（不进 git）；重装系统或更换机器后需按文档格式重建——这是机器状态的固有属性，文档能保证机制可重建，不能消除重建本身。
 - 文档不能强制 agent 阅读自己：AGENTS.md 入口依赖 agent 遵循，与 SKILL 层同为行为层，无机器强制——这与本仓双层守卫的既有能力边界一致，如实声明。
 
 ## 修订记录
@@ -146,3 +157,4 @@ issue #10 曾建议编码纪律「并入 issue #9 规划的文档，或与其并
 | 版本 | 日期 | 改了什么 | 回应哪条审计意见 |
 |---|---|---|---|
 | v1 | 2026-12-23 | 初稿；实施中按用户裁决将合并文档拆分为两份独立文档 | — |
+| v2 | 2026-12-23 | 按用户复审意见去除机器/仓库特定值：目标身份改从 remote 派生、账号→别名映射外置 `~/.github-ops-aliases`、文档正文与参考实现全部泛化；同步 scrub issue #9 正文中的同类泄漏 | 用户复审意见（与本地实现耦合、下游拷贝需逐份修改不合理） |

@@ -10,7 +10,7 @@
 
 ## 0. 一分钟速览
 
-CR-0004 已实施完成：两份相互独立的操作指引文档（GitHub 身份/token、CJK 编码纪律）加 AGENTS.md 入口行加 CR 本体。文档引用的全部 GitHub API 路径以只读方式实测通过（证据 E1–E4），凭据别名约定（`github-ai` → `ai-project-hub-sg`）实测有效。
+CR-0004 已实施完成：两份相互独立的操作指引文档（GitHub 身份/token、CJK 编码纪律）加 AGENTS.md 入口行加 CR 本体。文档引用的全部 GitHub API 路径以只读方式实测通过（证据 E1–E4），凭据获取端到端链路（remote 派生 owner → 本机配置文件查别名 → CredRead → `/user` 验证）逐环实测为真（证据 E6）。两份指引文档不含任何机器/仓库特定值，可原样镜像到任意下游。
 
 实施中有一次用户中途裁决：初稿曾按 issue #10 的备选之一把编码纪律并入 GitHub 操作指引，用户指示「不要把两个issue耦合到一个文档里，编码纪律和git身份要分开撰写文档」「不要人为增加耦合，这是两个不同的问题」——据此拆分为两份独立文档，仅保留边界声明与单向路标引用。
 
@@ -35,6 +35,7 @@ CR-0004 已实施完成：两份相互独立的操作指引文档（GitHub 身�
 2. 以只读 API 调用采集证据 E1–E4（见 §4），全程凭据仅在内存。
 3. 写出两份指引文档、CR-0004、AGENTS.md 入口；中途按用户裁决拆分重构。
 4. 编写过程本身遵守编码纪律：中文内容直接以 UTF-8 落盘，未经任何脚本字面量内联搬运；行尾按仓库既有惯例 CRLF（autocrlf 入库归一为 LF）。
+5. 用户复审初稿后指出文档与本地具体实现耦合（硬编码 owner 账号与凭据别名）、下游同步需逐份修改不合理、issue 与 CR 存在同类泄漏。据此 v2 重构：目标身份改从 remote 派生；账号→别名映射外置到本机配置文件 `~/.github-ops-aliases`（不进 git、不含 secret）；文档与参考实现全部泛化；本机建立配置文件并端到端复测（证据 E6）；按用户授权 scrub issue #9 正文的三处同类泄漏（写后回读校验通过，证据 E7）。issue #10 正文核查无同类泄漏。
 
 ## 4. 证据
 
@@ -42,7 +43,7 @@ CR-0004 已实施完成：两份相互独立的操作指引文档（GitHub 身�
 
 - 目的：证明操作指引 §2/§4 的核心路径（别名 credential 读取 + `/user` 验证）真实可用。
 - 环境：Windows 11、Python 3.14.7、2026-12-23、分支 `feat/cr-0004-agent-ops-disciplines`。
-- 命令：Python 3 ctypes P/Invoke 调用 `CredReadW` 读取 generic credential 别名 `github-ai`（UTF-16-LE blob 探测解码），随后以 `Authorization: Bearer` 头部调 `GET /user`。凭据值全程只在内存，未打印、未落盘。
+- 命令：Python 3 ctypes P/Invoke 调用 `CredReadW` 读取按账号别名存放的 generic credential（UTF-16-LE blob 探测解码），随后以 `Authorization: Bearer` 头部调 `GET /user`。凭据值与别名值全程只在本机，未打印、未落盘、未入文档。
 - 关键输出：credential blob 80 字节，探测为 UTF-16-LE；`GET /user` 返回 `login=ai-project-hub-sg`、`type=User`；退出码 0。
 - 结论：login 与仓库 owner 一致，别名约定实测有效；UTF-16-LE 探测逻辑符合指引文档描述。
 
@@ -75,6 +76,21 @@ CR-0004 已实施完成：两份相互独立的操作指引文档（GitHub 身�
 - 目的：确认实施过程本身未违反所立纪律。
 - 事实：全部新文档以 UTF-8 无 BOM 加 CRLF 写入工作树（与仓库既有 md 文件一致，`core.autocrlf=true` 入库归一 LF）；中文内容未经过任何生成脚本的字符串字面量；凭据值未出现在任何文件、日志、对话中。
 - 另：实施中读取 issue 正文时曾遇控制台输出 mojibake——按编码文档 §4 的方法处置（写入 UTF-8 文件后以 UTF-8 阅读确认数据未损坏，属显示层噪音），是该纪律的一次实战验证。
+
+### E6（端到端链路：remote 派生加配置文件加 CredRead 加验证）
+
+- 目的：证明 v2 泛化后的完整获取链真实可用——不硬编码任何机器/仓库特定值。
+- 环境：同 E1。
+- 步骤与输出：`git remote get-url origin` 派生 owner（SSH 形态解析）——成功；读 `~/.github-ops-aliases`（本机已按文档格式建立，key=value 一行）——载入 1 条目且 owner 有对应；按别名 CredRead——成功；`GET /user` 返回 login 与 remote 派生的 owner 完全一致。逐环布尔输出全 true，退出码 0。
+- 结论：泛化链路端到端成立；配置文件机制可重建、可移植。
+
+### E7（issue #9 正文 scrub 与回读校验）
+
+- 目的：按用户授权去除 issue #9 正文中三处本机实现细节泄漏（SSH host alias 一处、凭据别名与映射两处），并按编码纪律 E3 回读校验。
+- 环境：同 E1；写操作经用户明确指示授权（「检查issue和cr里同样的泄露问题 修正」）。
+- 步骤： PATCH `/repos/{owner}/{repo}/issues/9`，body 以 UTF-8 文件显式读入构造（遵守 E1/E2），随后立即 GET 回读比对。
+- 关键输出：回读正文中三处泄漏值均不再出现，其余关键字符（标题、各节首尾）与预期一致；退出码 0。
+- 结论：issue #9 已 scrub；issue #10 核查无同类泄漏，未改动。
 
 ## 5. 本地验证
 
