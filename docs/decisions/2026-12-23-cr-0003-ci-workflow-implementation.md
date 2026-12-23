@@ -2,7 +2,7 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 实施中——首轮 CI 实测证据收集后补全，**待用户复审** |
+| 状态 | 实施完成，两平台 CI 全绿，**待用户复审** |
 | 日期 | 2026-12-23 |
 | 决策人 | 用户 |
 | 关联 | [CR-0003](../changes/CR-0003-ci-test-workflow.md)、[issue #7](https://github.com/ai-project-hub-sg/author-drift-guard/issues/7)、[CR-0002](../changes/CR-0002-deployment-reliability.md)、[CR-0002 Slice D 实施决策记录](2026-12-23-cr-0002-slice-d-implementation.md) |
@@ -10,11 +10,9 @@
 
 ## 0. 一分钟速览
 
-用户开立 issue #7 指示为仓库引入 GitHub Actions 测试工作流，并在会话中明确「本机没有 WSL 也不使用本机 WSL，你可以直接开一个 PR 来进行 CI 测试」。据此：
+CR-0003 已实施完成，第二轮 CI 两平台全绿（windows 161 ok/2 skip、ubuntu 156 ok/7 skip）。首轮 CI 如静态预测捕获两处预存产品缺陷（ubuntu 的 payload x 位、windows 的 PSModulePath 干涉），均已按「修产品不删用例」修复并新增回归测试。C3-D1（ubuntu matrix 取舍）定案方案 (a) 双平台，理由与证据见 §6。
 
-1. ubuntu matrix 取舍（C3-D1）无法本机预验，**以 PR 首轮 CI 为实测证据来源**，这正是 issue「需实测后定案并记录理由」的落地方式；
-2. 静态分析已预测一处 ubuntu 必现的**预存产品缺陷**（payload `pre-push` 缺可执行位，见 §3），首轮 ubuntu 预期红——红色本身是工作流价值的首次证据；确认后按「修产品不删用例」修复并复跑；
-3. 本记录随证据到达持续更新，用户复审前不 merge。
+过程回放：用户开立 issue #7 指示引入 CI 工作流，并在会话中明确「本机没有 WSL 也不使用本机 WSL，你可以直接开一个 PR 来进行 CI 测试」。据此 ubuntu matrix 取舍以 PR 首轮 CI 为实测证据来源——这正是 issue「需实测后定案并记录理由」的落地方式；静态分析先验记录的缺陷预测（§3）被首轮红色逐字证实，修复后第二轮转绿。用户复审前不 merge。
 
 ## 1. 授权来源
 
@@ -76,9 +74,22 @@ ubuntu 失败签名与 §3 静态预测逐字吻合：chain entry `exec` payload
 
 未删除、未弱化任何既有用例；三处修复均不改变 Windows 既有语义（本地全套件复跑证据见提交前验证）。
 
-## 6. C3-D1（ubuntu matrix 取舍）定案
+## 6. C3-D1（ubuntu matrix 取舍）定案：方案 (a) 双平台
 
-（待第二轮 CI 复跑证据：若 ubuntu 全绿或仅剩环境性 skip，定案方案 (a) 双平台并记录理由。）
+第二轮 CI（run [51261547366](https://github.com/ai-project-hub-sg/author-drift-guard/actions/runs/51261547366)，commit `9c51800`）两平台全绿【已核实】：
+
+| 平台 | 结果 | skip 明细 | 测试步骤时长 |
+|---|---|---|---|
+| windows-latest | 161 ok / 0 FAIL / 2 skipped（共 163） | 2 个 POSIX x 位回归用例按 `os.name` gate 跳过，原因日志可见 | 约 2.5 分钟 |
+| ubuntu-latest | 156 ok / 0 FAIL / 7 skipped（共 163） | 7 个 PS 安装器用例按 `powershell + os.name == "nt"` 既有 gate 跳过，原因日志可见；2 个 POSIX x 位回归用例**实跑通过** | 约 13 秒 |
+
+定案 **(a) 双平台 matrix**，理由：
+
+1. ubuntu 覆盖在首轮即捕获一处 windows 全绿无法发现的预存产品缺陷（§4.1）——正是 issue 第 2 条预言的「最有价值」验证，实证成立；
+2. 修复后 ubuntu 仅剩 7 个 skip，全部是既存 gate 的正当平台分流（Windows PowerShell 不存在于 Linux），无一是为绿而删/弱化；
+3. 成本可忽略：ubuntu 全程约 1.5 分钟，远低于 10 分钟预算；fail-fast: false 保证两平台证据互不取消。
+
+方案 (b)（仅 windows）被否：会让 §4.1 类 POSIX 部署缺陷重新失去任何保障；方案 (c)（ubuntu 核心子集）被否：实测证明 ubuntu 可以跑全集，无需缩减。
 
 ## 7. 后续决策点（本 CR 不开工，仅登记）
 

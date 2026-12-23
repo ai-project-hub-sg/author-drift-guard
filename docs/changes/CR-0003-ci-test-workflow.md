@@ -2,7 +2,7 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 已在 `feat/cr-0003-ci-test-workflow` 分支实施，实测证据收集中，**待用户复审** |
+| 状态 | 已在 `feat/cr-0003-ci-test-workflow` 分支实施完毕，两平台 CI 全绿（证据见实施决策记录），**待用户复审** |
 | 日期 | 2026-12-23 |
 | 来源 | [issue #7](https://github.com/ai-project-hub-sg/author-drift-guard/issues/7)（CI: GitHub Actions 测试工作流——背景、目标与设计约束） |
 | 变更类型 | 仓库基础设施（持续集成），不触碰产品运行时语义 |
@@ -91,7 +91,7 @@
 
 | id | 决策点 | 定案 |
 |---|---|---|
-| C3-D1（ubuntu matrix 取舍） | issue 方案 (a) 双平台 / (b) 仅 windows / (c) ubuntu 核心子集 | **初值 (a)**，以首轮实测证据最终定案并记录理由 |
+| C3-D1（ubuntu matrix 取舍） | issue 方案 (a) 双平台 / (b) 仅 windows / (c) ubuntu 核心子集 | **已定案 (a) 双平台**，实测证据与理由见实施决策记录 §6 |
 | C3-D2（Python 版本） | 单一 3.12 / 版本矩阵 / 地板版本 3.8 | **单一 3.12**；版本矩阵超出 issue 范围，留作后续决策点 |
 | C3-D3（skip 可见性） | verbose 或默认输出 | **`-v`**，skip 原因逐条可见 |
 | C3-D4（LF 保障机制） | 依赖 .gitattributes / 显式 git config / 验证步骤 | **attribute 为机制 + 验证步骤兜底**，不改 git config |
