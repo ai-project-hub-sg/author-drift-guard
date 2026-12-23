@@ -22,5 +22,6 @@
 
 - 对 GitHub 做任何操作（开 issue/PR、评论、查 CI、merge）前，先读 [skill/agent-github-operations/SKILL.md](skill/agent-github-operations/SKILL.md)：目标身份确认、token 获取顺序与卫生、用前验证、最小 API 路径。
 - 把中文等非 ASCII 内容送过任何编码边界（生成脚本、写文件、调 API）前，先读 [skill/cjk-encoding-discipline/SKILL.md](skill/cjk-encoding-discipline/SKILL.md)：CJK 不内联、编码明确的运行时、写后回读校验。
+- 临时审计意见放在 `inbox/audits/`；`inbox/` 不纳入 git 跟踪，其中文件不得作为正式开发文档引用。分支开发完成后可删除本 worktree 的 `inbox/`；各 worktree 的 `inbox/` 各自独立管理。
 
 姊妹项目：`../ai-signature-guard`（防 AI 署名泄漏，同一套双层结构）。
