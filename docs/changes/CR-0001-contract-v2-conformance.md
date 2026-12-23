@@ -2,32 +2,32 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 细部语义已批准 / 接口冻结与开发已授权 / 独立 v2 裁决已完成 / 实现候选待用户最终复审 |
+| 状态 | 细部语义已批准 / 接口冻结与开发已授权 / 独立 v2 裁决已完成 / 用户最终复审通过 / self-assessed conforming / squash merge 已授权 |
 | 日期 | 2026-12-22（初稿 2026-12-19） |
 | 来源 issue | [author-drift-guard#3](https://github.com/ai-project-hub-sg/author-drift-guard/issues/3)（normative 需求）；[author-drift-guard#4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)（推进路线） |
 | 取代/关联 | #1 已被 #3 取代；PR #2 是 §6.1/6.2 方向的 partial/reference 实现；dispatcher/versioned installer 拆为 [CR-0002](CR-0002-deployment-reliability.md) |
 | 变更类型 | 行为语义、实现架构、对接接口、验证体系 |
-| 审核门 | 高层路线、细部语义、接口冻结与开发启动已通过用户裁决；**merge/跨仓/完整 installer 重设计仍未授权** |
+| 审核门 | 高层路线、细部语义、接口冻结、开发启动与用户最终复审已通过；**squash merge PR #5 已授权**；跨仓/完整 installer 重设计仍未授权 |
 | 审计意见 | [CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)（2026-12-19 原审计：“修订后批准”；不是对本修订草案的复审） |
 | 用户裁决 | [2026-12-22 contract v2 推进路线裁决](../decisions/2026-12-22-contract-v2-route.md) |
 | 细部审核单 | [CR-0001 细部设计决策审核单](CR-0001-detail-decision-review.md)（逐项确认记录） |
-| 当前授权 | 见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)：授权 push/开 PR、接口冻结和开始开发；**不授权 merge、评论 issue、修改其他仓库、force push 或重新安装本仓库 hook** |
+| 当前授权 | 见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)与[2026-12-23 最终复审/merge 授权](../decisions/2026-12-23-final-review-merge-authorization.md)：授权 push/开 PR、接口冻结、开始开发、更新 conformance 状态并 squash merge PR #5；**不授权 release、评论 issue、修改其他仓库、force push、删除分支或重新安装本仓库 hook** |
 
 ## 0. 一分钟速览
 
-本 CR 目标：把 `author-drift-guard` 改造成 `git-identity-governance` v1.0.0 §6 的候选合规 mechanism implementation。本轮按用户独立裁决评价是否满足 v2；协议侧协同或上游认可不是当前 blocker，未来分歧另开 issue/CR。
+本 CR 目标：把 `author-drift-guard` 改造成 `git-identity-governance` v1.0.0 §6 的 mechanism implementation。本轮按用户独立裁决评价是否满足 v2；协议侧协同或上游认可不是当前 blocker，未来分歧另开 issue/CR。
 
 阅读提示：本节略超默认 3 分钟预算，因为身份模型边界、已完成细部裁决和剩余授权门必须同屏；只想判断能否实施，读最后一段和 §12。
 
 用户已拍板的高层路线：接受 issue #4 独立推进；采用 Python 3 标准库核心 + 薄 shell shim，Python 缺失必须 fail-closed；PR #2 不原样合并，只作 partial/reference；dispatcher/versioned installer 拆入 CR-0002，installer 危险删除/覆盖先做窄范围 hotfix。
 
-细部审核进度：15 个细部决策点已全部按推荐 A 裁决；后续 [v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md) 已取代/细化 D4、D11、D13、D16。接口 artifact 已形成 freeze 候选；当前剩余门禁是用户对新版实现与证据的最终复审。
+细部审核进度：15 个细部决策点已全部按推荐 A 裁决；后续 [v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md) 已取代/细化 D4、D11、D13、D16。接口 artifact 已冻结；用户已于 2026-12-23 完成最终复审，并授权状态更新与 squash merge PR #5。
 
-核心口径：roster 内身份不免 baseline；baseline 采用 reflog 辅助过滤的 local-author baseline；roster 推荐 JSONL 且 `AGENTS.md` 仅 legacy/迁移兼容；不增加“本机自述身份”检查层；严格配置/JSONL schema；扫描所有 tracked CONSTRAINTS 标记块；保守扫描降级；当前 worktree 权威快照；事件严格去身份化且 reason 入库前预览；完整证据前只用 `0.x` / candidate。工具核心仍是 git config + roster + baseline 的漂移检测，不能证明物理设备。细节见 §5，裁决状态见 §12。
+核心口径：roster 内身份不免 baseline；baseline 采用 reflog 辅助过滤的 local-author baseline；roster 推荐 JSONL 且 `AGENTS.md` 仅 legacy/迁移兼容；不增加“本机自述身份”检查层；严格配置/JSONL schema；扫描所有 tracked CONSTRAINTS 标记块；保守扫描降级；当前 worktree 权威快照；事件严格去身份化且 reason 入库前预览；版本仍保持 `0.x`；状态为 self-assessed conforming，但不宣称 stable release。工具核心仍是 git config + roster + baseline 的漂移检测，不能证明物理设备。细节见 §5，裁决状态见 §12。
 
-当前授权状态：CR-0002 边界已确认；push 当前分支/开 PR、冻结接口和开始开发已获授权。执行顺序是先冻结机制/config/roster/event 接口 artifact，再进入 Python 核心、薄 shim 与测试脚手架开发；CR-0002 Slice H 只可作为窄范围 installer 安全 hotfix，不混入完整 dispatcher/versioned installer。
+当前授权状态：CR-0002 边界已确认；push 当前分支/开 PR、冻结接口、开始开发、conformance 状态更新和 squash merge PR #5 已获授权。CR-0002 Slice H 已作为窄范围 installer 安全 hotfix 实施；完整 dispatcher/versioned installer 仍归 Slice D。
 
-仍未授权：merge、force push、评论 issue、修改其他仓库、重新安装本仓库 hook，以及 CR-0002 完整 Slice D。
+仍未授权：release、force push、删除分支、评论 issue、修改其他仓库、重新安装本仓库 hook，以及 CR-0002 完整 Slice D。
 
 ## 1. 背景与事实基线
 
@@ -56,7 +56,7 @@ profile 不指定实现技术路线；任何被映射到 `git-identity-governanc
 - `main` 仅包含双层守卫源码、安装脚本和说明文档；没有测试、CI、版本文件、mechanism descriptor、conformance 报告或结构化确认事件输出。
 - `main` 的 `hooks/pre-push` 仍是旧语义：新 ref 扫描该 ref 全部历史；合法身份只取当前 git config 与 `AGENTS.md` `允许身份：` 行；无 last-push baseline；无结构硬报错。
 - 本仓库 `.git/hooks/pre-push` 当前既不是 `main` 版本，也不是 PR #2 最终版本的字节形态，而是接近 PR #2 的旧 CRLF 快照；说明现有 hardlink/copy 安装模型无法可靠跟踪源仓库更新。
-- `docs/contract-v2-conformance-cr` 分支已在 2026-12-22 开发启动授权后 push 到 `origin`，PR #5 已创建；merge 未授权。
+- `docs/contract-v2-conformance-cr` 分支已在 2026-12-22 开发启动授权后 push 到 `origin`，PR #5 已创建；2026-12-23 用户最终复审通过并授权 squash merge。
 
 ### 1.3 PR #2 的准确定位
 
@@ -114,7 +114,7 @@ PR #2 的“15/15 测试通过”也不能作为可靠证据：本机普通执�
 - 不提供设备认证、作者认证或 server-side authorization；git config 与 author 字段只是自称，不能用本地 hook 证明物理设备。
 - 不增加“本机自述应使用什么身份”的 device-local push policy 核心层；严格设备绑定需要 commit signing、server-side pre-receive/CI 或平台权限机制，超出本 CR。
 - 不把本仓库自己的 `AGENTS.md` 约束区改造纳入本 CR；如需 dogfooding，另行授权。
-- 不授权 merge、issue 评论、release、跨仓修改或远端设置变更；push/开 PR 与开发启动仅以 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md) 的 bounded 范围为准。
+- 不授权 issue 评论、release、跨仓修改或远端设置变更；push/开 PR 与开发启动以 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md) 为准，squash merge PR #5 以 [2026-12-23 最终复审/merge 授权](../decisions/2026-12-23-final-review-merge-authorization.md) 为准。
 
 ## 4. 规范要求映射
 
@@ -777,13 +777,7 @@ D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准；�
 | mechanism descriptor、版本单一来源、conformance 报告、coverage boundary | §5.2、§7、§9；§8 接口与证据用例 |
 | dispatcher/versioned installer 范围过大 | 拆为 [CR-0002](CR-0002-deployment-reliability.md)；§5.11 只保留边界 |
 
-当前剩余的审核重点不再是“CR-0001 细部语义是否批准”，而是：
-
-1. 接口 slice 的 schema/artifact 是否准确落实已批准语义并足够冻结；
-2. 实现评审是否准确吸收审计意见，且不重新引入 PR #2 的绕过语义；
-3. 用户最终复审是否接受 reflog-assisted baseline、non-conforming policy 标注、tracked constraint 扫描和 reason preview 的证据；
-4. CR-0002 与 installer hotfix 的边界是否避免重复设计；
-5. 重新复审时是否发现本修订仍未覆盖的 contract v2 要求。
+本轮 CR-0001 审核重点已经闭环：接口 artifact 已冻结，实现已吸收审计意见并消除 PR #2 绕过语义，用户最终复审已接受 reflog-assisted baseline、non-conforming policy 标注、tracked constraint 扫描和 reason preview 的证据。剩余工作不属于本轮 mechanism conformance blocker，主要是 CR-0002 Slice D、真实部署推广和未来 consumer 协同。
 
 ## 15. 结论摘要
 
@@ -791,4 +785,4 @@ D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准；�
 
 2026-12-22 v2 独立演进裁决进一步确定：本轮只评 mechanism implementation；baseline 采用 reflog-assisted local-author 语义；只有 `ask_each_time` conforming；扫描所有 tracked CONSTRAINTS 标记块；reason 采用机器脱敏 + 入库前预览；本地可复现测试 + 用户复审足够，CR-0002 Slice D 不阻塞。
 
-本文档当前代表**高层路线、CR-0001 细部语义与独立 v2 裁决均已获用户批准**。接口 artifact 已在 `docs/interfaces/` 与 `schemas/` 形成 freeze 候选；push/接口冻结/开发启动已获授权，merge、issue 评论、跨仓库修改和完整 installer 重设计仍未授权。当前剩余门禁是用户对新版实现和 conformance 证据的最终复审。
+本文档当前代表**高层路线、CR-0001 细部语义、独立 v2 裁决与用户最终复审均已通过**。接口 artifact 已在 `docs/interfaces/` 与 `schemas/` 冻结；push/接口冻结/开发启动、conformance 状态更新和 squash merge PR #5 已获授权。release、issue 评论、跨仓库修改、force push、删除分支和完整 installer 重设计仍未授权。

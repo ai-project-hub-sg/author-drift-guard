@@ -1,18 +1,18 @@
-# `git-identity-governance` v1.0.0 conformance 证据报告（candidate / 待用户复审）
+# `git-identity-governance` v1.0.0 conformance 证据报告（self-assessed conforming / 用户复审通过）
 
 | 字段 | 值 |
 |---|---|
-| 状态 | candidate evidence / 本地自动测试证据已记录，待用户最终逐项复审；不再等待上游澄清 |
+| 状态 | self-assessed conforming implementation / 用户最终复审已通过；merge 已授权；不代表上游或第三方认证 |
 | mechanism | `author-drift-guard` `0.1.0` |
 | capability | `git-identity-governance:identity_drift_enforcement` |
 | profile spec sha256 | `4292304f49af43267921d9b57a51295950e6ba03bac6b45d9766dadfffbb7f1c` |
-| 效力 | 记录条款到测试的映射和本地证据；在用户复审前不宣称最终 conforming，不授权 merge 或远端回复 |
+| 效力 | 记录条款到测试的映射、本地证据与用户最终复审结论；不授权 release、issue 回复或跨仓操作 |
 
 ## 0. 一分钟速览
 
 本文件记录 author-drift-guard 作为 **mechanism implementation** 的 v2 独立 conformance 证据。评价范围由 [2026-12-22 v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md) 固定：consumer/self-opt-in、真实项目 dogfooding、跨平台 CI、第三方审计与上游认可都不是本轮 blocker。
 
-当前候选实现包含 Python 核心、薄 shim、installer 安全 hotfix、严格接口 artifact 与隔离测试。关键语义已按独立裁决修正：
+当前实现包含 Python 核心、薄 shim、installer 安全 hotfix、严格接口 artifact 与隔离测试。关键语义已按独立裁决修正：
 
 1. baseline 是 reflog 辅助过滤的 local-author baseline，不是 tip 作者集合，也不把 cherry-pick/搬运来的全部作者自动白名单化；
 2. 只有 `ask_each_time` 是 conforming policy；`allow_any` / `require_unify` 是明确标注的 legacy/non-conforming migration modes；
@@ -40,7 +40,7 @@
 | §6 core behavior | verified-local | Python 核心与薄 shim 已实现；条款映射见 §3 |
 | tests | verified-local | 113 个隔离合成测试通过；证据记录见 §5 |
 | independent adjudication | decided | baseline、policy、constraint scope、reason preview、证据门槛与 CR-0002 边界均已由用户裁决 |
-| final human review | pending | 用户尚未对本版实现/证据作最终逐项复审；复审通过前不得宣称最终 conforming |
+| final human review | passed | 用户已于 2026-12-23 明确最终复审通过，并授权更新状态与 squash merge PR #5 |
 
 ## 3. 条款到测试映射
 
@@ -155,7 +155,7 @@ commit：本报告所在提交（测试在提交前工作区执行；提交后�
 
 ### 5.1 残余缺口与不得夸大事项
 
-1. 当前状态仍待用户最终逐项复审；复审通过前只能称 candidate/self-assessment evidence ready。
+1. 当前状态是本项目独立判定的 self-assessed conforming implementation；它不代表上游协议侧认证、第三方审计或 stable release。
 2. `confirmation_source` schema 允许 `interactive-tty` / `agent-mediated` / `test-env`；当前核心可生成前两者，`test-env` 仍只是测试隔离预留，不是生产确认路径。
 3. dispatcher、versioned payload、manifest update/status、第三方 hook 迁移和完整 LF/CRLF 规范化属于 CR-0002 Slice D，不是本轮 mechanism conformance blocker。
 4. 当前证据来自单机 Windows + Git Bash + PowerShell 5.1；Linux/macOS CI matrix 是后续 hardening，不是本轮 blocker。
@@ -181,6 +181,6 @@ commit：
 
 ## 7. 当前结论
 
-按 V2-S1/V2-E1 的独立演进边界，本地 mechanism implementation 已具备进入用户最终复审的条款级证据：接口 artifact、Python 核心、薄 shim、installer 安全 hotfix 和 113 个隔离测试均可离线复现。上游澄清不再是 blocker；若未来上游或 consumer 协同语义与本地裁决冲突，另开 issue/CR 处理。
+按 V2-S1/V2-E1 的独立演进边界，本地 mechanism implementation 已具备条款级证据并经用户最终复审通过：接口 artifact、Python 核心、薄 shim、installer 安全 hotfix 和 113 个隔离测试均可离线复现。上游澄清不再是 blocker；若未来上游或 consumer 协同语义与本地裁决冲突，另开 issue/CR 处理。
 
-当前仍不得宣称最终 conforming，原因是用户尚未复审这一版证据。复审通过后，可把状态升级为 self-assessed conforming implementation；merge、release、issue 评论和跨仓 dogfooding 仍需单独授权。
+因此，本项目将 author-drift-guard `0.1.0` 记录为 `git-identity-governance:identity_drift_enforcement` 的 **self-assessed conforming implementation**。这不是上游协议侧认证、第三方审计或 stable release；release、issue 评论和跨仓 dogfooding 仍需单独授权。

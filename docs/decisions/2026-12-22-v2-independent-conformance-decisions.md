@@ -2,11 +2,11 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 已生效 / 实现、文档与证据已同步，待用户最终复审 |
+| 状态 | 已生效 / 用户最终复审已通过；merge 授权见 [2026-12-23 记录](2026-12-23-final-review-merge-authorization.md) |
 | 日期 | 2026-12-22 |
 | 决策人 | 用户 |
 | 关联 | [推进路线裁决](2026-12-22-contract-v2-route.md)、[开发启动授权](2026-12-22-development-authorization.md)、[CR-0001](../changes/CR-0001-contract-v2-conformance.md)、[CR-0002](../changes/CR-0002-deployment-reliability.md)、[conformance 证据报告](../conformance/git-identity-governance-v1.0.0.md) |
-| 授权边界 | 本记录裁决 v2 conformance 语义与证据边界；不授权 merge、issue 评论、跨仓修改、force push、release 或 CR-0002 Slice D |
+| 授权边界 | 本记录裁决 v2 conformance 语义与证据边界；merge 当时未授权，后续 squash merge PR #5 授权见 [2026-12-23 记录](2026-12-23-final-review-merge-authorization.md)；issue 评论、跨仓修改、force push、release 或 CR-0002 Slice D 仍未授权 |
 
 ## 0. 一分钟速览
 

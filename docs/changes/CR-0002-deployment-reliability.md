@@ -7,7 +7,7 @@
 | 来源 | 从 [CR-0001](CR-0001-contract-v2-conformance.md) 拆出；依据 [CR-0001 审计意见](../audits/CR-0001-audit-opinion.md) §3.6/§4.1 与 [2026-12-22 用户裁决](../decisions/2026-12-22-contract-v2-route.md) |
 | 变更类型 | 安装、更新、卸载、多 hook 共存、部署可靠性 |
 | 审核门 | hotfix/dispatcher 边界与 Slice H 窄范围 hotfix 已通过；**Slice D 完整 dispatcher/versioned installer 审核门未打开** |
-| 当前授权 | 见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)：Slice H 可作为窄范围安全 hotfix 先行；**不授权 merge、评论 issue、修改其他仓库或完整 Slice D** |
+| 当前授权 | 见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)与[2026-12-23 最终复审/merge 授权](../decisions/2026-12-23-final-review-merge-authorization.md)：Slice H 可作为窄范围安全 hotfix 先行，PR #5 squash merge 已授权；**不授权评论 issue、修改其他仓库或完整 Slice D** |
 
 ## 0. 一分钟速览
 
@@ -51,7 +51,7 @@
 - 不要求 `ai-signature-guard` 同轮修改；只把其现有 hook 作为需要共存的外部 hook。
 - 不实现 server-side enforcement。
 - 不授权重新安装本仓库自己的 hook；重新安装属于部署动作，需另行确认。
-- 不授权 merge、issue 评论或跨仓修改；push/开 PR 仅以 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md) 的 bounded 范围为准。
+- 不授权 issue 评论或跨仓修改；push/开 PR 以 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md) 为准，PR #5 squash merge 以 [2026-12-23 最终复审/merge 授权](../decisions/2026-12-23-final-review-merge-authorization.md) 为准。
 
 ## 3. 切片边界
 

@@ -9,17 +9,17 @@
 | 行为约定 | `skill/author-drift-guard/SKILL.md` — agent 在 push 前自查 | 依赖 agent 遵循 |
 | Git 强制 | `hooks/pre-push` — git 本机钩子，agent 无法绕过 | 硬性拦截 |
 
-已发布的 `main` 实现的是 legacy v1 语义：合法身份 = 当前 `git config user.name/user.email` + `AGENTS.md` 中每行 `允许身份：…`。本开发分支包含 contract v2 候选实现（Python 核心 + 薄 shell shim），本地条款级测试证据已齐备并等待用户最终复审；复审通过前仍是 candidate 状态，不得宣称为稳定合规实现。legacy v1 下，检出名单外作者且仓库 `AGENTS.md` 无约定时：SKILL 层暂停 push 向用户确认；hook 层直接阻止 `git push`。用户决定以 `⚠️ 贡献者身份约定` 块写入 `AGENTS.md` 顶部。
+当前实现包含 contract v2 mechanism implementation（Python 核心 + 薄 shell shim），并保留 legacy v1 fallback。用户已于 2026-12-23 完成最终复审；按本项目独立演进口径，当前状态记录为 self-assessed conforming implementation，但不代表上游/第三方认证或 stable release。legacy fallback 下，检出名单外作者且仓库 `AGENTS.md` 无约定时：SKILL 层暂停 push 向用户确认；hook 层直接阻止 `git push`。用户决定以 `⚠️ 贡献者身份约定` 块写入 `AGENTS.md` 顶部。
 
-注意：`AGENTS.md` 中的允许身份名单（roster）是现有兼容机制，不是 contract v2 的推荐终态。contract v2 草案方向是把易变 roster 放到项目声明的单一机器可读位置（优先 JSONL 文件），由 `author-drift-guard.json` 指向；`AGENTS.md` 中的 `允许身份：` 仅作为 legacy/迁移格式保留。即使作者在 roster 内，只要与本机 last-push baseline 不一致，仍应提示并人为确认。
+注意：`AGENTS.md` 中的允许身份名单（roster）是现有兼容机制，不是 contract v2 的推荐终态。contract v2 配置模式把易变 roster 放到项目声明的单一机器可读位置（优先 JSONL 文件），由 `author-drift-guard.json` 指向；`AGENTS.md` 中的 `允许身份：` 仅作为 legacy/迁移格式保留。即使作者在 roster 内，只要与本机 last-push baseline 不一致，仍应提示并人为确认。
 
 只查 **author**，不查 committer（rebase/cherry-pick 天然改写 committer，查了会误报）。
 
 ## contract v2 治理文档链（在途）
 
-当前仓库正在评估/推进 `git-identity-governance` contract v2 conformance。阅读顺序：
+当前仓库记录 `git-identity-governance` contract v2 conformance 结论与后续部署可靠性治理。阅读顺序：
 
-1. [2026-12-22 推进路线裁决](docs/decisions/2026-12-22-contract-v2-route.md)、[开发启动授权](docs/decisions/2026-12-22-development-authorization.md)与[v2 独立演进裁决](docs/decisions/2026-12-22-v2-independent-conformance-decisions.md)：哪些路线已定案、当前授权边界是什么；
+1. [2026-12-22 推进路线裁决](docs/decisions/2026-12-22-contract-v2-route.md)、[开发启动授权](docs/decisions/2026-12-22-development-authorization.md)、[v2 独立演进裁决](docs/decisions/2026-12-22-v2-independent-conformance-decisions.md)与[最终复审/merge 授权](docs/decisions/2026-12-23-final-review-merge-authorization.md)：哪些路线已定案、当前授权边界是什么；
 2. [CR-0001](docs/changes/CR-0001-contract-v2-conformance.md)：核心行为、接口与验证设计修订草案；
 3. [CR-0001 细部设计决策审核单](docs/changes/CR-0001-detail-decision-review.md)：逐项确认记录，含边界例子、推荐选项和推荐原因；
 4. [CR-0002](docs/changes/CR-0002-deployment-reliability.md)：installer 安全、dispatcher 与部署可靠性拆分草案；
@@ -27,13 +27,13 @@
 6. [用户阅读指南](docs/guides/reading-cr-proposal-audit.md)：如何读懂 CR/推荐/审计/决策记录；
 7. [治理文档写作规范](docs/guides/writing-readable-governance-docs.md)：后续修订这些文档时应遵守的写法。
 
-这些文档本身不自动扩大授权；当前有效授权以决策记录为准。目前已授权 push 当前分支/开 PR、接口冻结和开始开发，但仍未授权 merge、评论 issue、修改其他仓库、force push 或重新安装本仓库 hook。
+这些文档本身不自动扩大授权；当前有效授权以决策记录为准。目前已授权 push 当前分支/开 PR、接口冻结、开始开发、更新 conformance 状态并 squash merge PR #5；仍未授权 release、评论 issue、修改其他仓库、force push、删除分支或重新安装本仓库 hook。
 
 <a id="coverage-boundary"></a>
 
 ## Coverage boundary（能力边界）
 
-本工具是本地漂移防线，不是身份认证或 server-side authorization。以下边界同时适用于 legacy 实现与本分支的 contract v2 候选实现；baseline 属于 v2 候选能力，已发布的 `main` 尚未实现：
+本工具是本地漂移防线，不是身份认证或 server-side authorization。以下边界同时适用于 legacy fallback 与 contract v2 实现；baseline 属于 v2 能力：
 
 - 只有安装了 hook 的仓库与机器才有 git 强制层；agent skill 层依赖 agent 遵循，不是机器保证。当前实现以非 bare worktree 为部署模型；bare repository 没有 worktree 配置/roster/约束区快照，核心会 fail-closed，不得把该形态包装成已覆盖。
 - `git push --no-verify`、修改 `core.hooksPath`、删除 hook、GitHub 网页端操作、其他机器 push，以及不执行 git hook 的 GUI/libgit2 客户端都不在覆盖范围内。

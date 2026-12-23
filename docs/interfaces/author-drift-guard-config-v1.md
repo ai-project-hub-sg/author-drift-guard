@@ -2,11 +2,11 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | interface freeze 候选 / 随 CR-0001 开发启动授权形成 |
+| 状态 | interface freeze 已确认 / 随用户最终复审进入 self-assessed conforming 证据链 |
 | 版本 | 1 |
 | 机器 schema | [../../schemas/author-drift-guard-config-v1.schema.json](../../schemas/author-drift-guard-config-v1.schema.json) |
 | 示例 | [examples/author-drift-guard.json](examples/author-drift-guard.json) |
-| 效力 | 冻结 CR-0001 配置输入接口；不授权 merge、跨仓修改或完整 installer 重设计 |
+| 效力 | 冻结 CR-0001 配置输入接口；接口修订需走变更控制，完整 installer 重设计仍归 CR-0002 |
 
 ## 0. 一分钟速览
 

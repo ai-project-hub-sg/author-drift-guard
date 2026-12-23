@@ -2,14 +2,14 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | interface freeze 候选 / 随 CR-0001 开发启动授权形成 |
+| 状态 | interface freeze 已确认 / 随用户最终复审进入 self-assessed conforming 证据链 |
 | descriptor | [../../mechanism.json](../../mechanism.json) |
 | 机器 schema | [../../schemas/mechanism-v1.schema.json](../../schemas/mechanism-v1.schema.json) |
-| 效力 | 冻结 mechanism 标识与版本来源；不授权 merge、跨仓修改或完整 installer 重设计 |
+| 效力 | 冻结 mechanism 标识与版本来源；接口修订需走变更控制，完整 installer 重设计仍归 CR-0002 |
 
 ## 0. 一分钟速览
 
-`mechanism.json` 是本工具作为 `git-identity-governance:identity_drift_enforcement` candidate mechanism 的机器描述符。它冻结机制 id、capability、carrier（源码/安装载体）、目标 profile 版本和 spec hash。
+`mechanism.json` 是本工具作为 `git-identity-governance:identity_drift_enforcement` mechanism 的机器描述符。它冻结机制 id、capability、carrier（源码/安装载体）、目标 profile 版本和 spec hash。
 
 它是版本单一来源：CLI `--version`、confirmation event 中的 mechanism version、静态校验都必须与它一致。完整 conformance 证据前只能使用 `0.x` 或 pre-conformance 版本，不得宣称 stable conforming release。
 
@@ -68,6 +68,7 @@ source 中的路径必须相对于仓库根存在；唯一例外是在接口 fre
 2. 完整 conformance 证据前使用 `0.x` 或含 pre-conformance 预发布标记的版本。
 3. `--version` 输出、confirmation event 的 `mechanism.version` 与 descriptor 必须完全一致。
 4. 版本升级不代表上游已认可 conformance；本轮是否满足 v2 由 evidence 与项目内用户复审决定，上游/consumer 协同分歧另开 issue。
+5. 当前 `0.1.0` 虽仍是 `0.x` 版本，但在用户最终复审通过后表示 self-assessed conforming implementation；它不表示 stable release、上游认证或第三方审计。
 
 ## 6. coverage boundary 引用
 

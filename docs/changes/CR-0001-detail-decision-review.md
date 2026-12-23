@@ -6,7 +6,7 @@
 | 日期 | 2026-12-22 |
 | 关联 | [CR-0001](CR-0001-contract-v2-conformance.md)、[2026-12-22 推进路线裁决](../decisions/2026-12-22-contract-v2-route.md) |
 | 用途 | 把 CR-0001 的细部设计拆成可逐项拍板的问题；每项给出边界例子、推荐选项和推荐原因 |
-| 授权边界 | 本文记录细部决策确认；后续 push/PR、接口冻结和开发启动授权见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)，仍不授权 merge、评论 issue 或修改其他仓库 |
+| 授权边界 | 本文记录细部决策确认；后续 push/PR、接口冻结和开发启动授权见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)；merge 当时未授权，squash merge PR #5 后续授权见 [2026-12-23 最终复审/merge 授权](../decisions/2026-12-23-final-review-merge-authorization.md) |
 | 后续状态 | [2026-12-22 v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md) 已取代 D4，并细化 D11/D13/D16；本文保留原确认过程作历史记录，实施以最新决策链为准 |
 
 ## 0. 一分钟速览

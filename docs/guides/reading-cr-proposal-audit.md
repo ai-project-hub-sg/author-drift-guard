@@ -87,7 +87,7 @@
 1. **背景**：上游出了一套关于“Git 提交作者身份治理”的新标准（叫 `contract v2` / `git-identity-governance` v1.0.0），这个仓库（`author-drift-guard`）想作为这套标准的一个合规实现工具。另外下游项目 `ai-project-discovery`（简称 `apd`）也在等它接入。
 2. **现在的问题**：`main` 分支的钩子还是老版本；PR #2 只做了一部分（改了扫描范围 + 加了“上次推送作者”比对），但还有规范冲突、缺失硬报错、没有测试报告，而且本机两个守卫钩子（作者守卫 + AI 署名守卫）会抢同一个 `.git/hooks/pre-push` 文件。
 3. **修订后方案**：把单文件 shell 钩子改成 **Python 3 标准库核心 + 薄启动脚本**；加一个配置文件，把新式 JSONL 名单作为推荐形态、老式 `AGENTS.md` 名单只作迁移兼容；输出脱敏的确认记录；用固定样本做逐条测试。它只做漂移检测，不能证明提交来自哪台物理设备。**多钩子共存和完整安装/卸载重设计已经拆到 CR-0002**。
-4. **当前状态**：高层推进路线和 CR-0001 的 15 个细部决策点都已确认；你又进一步授权 push 当前分支/开 PR、冻结接口并开始开发。仍未授权 merge、评论 issue、修改其他仓库、force push 或重新安装本仓库 hook。[细部设计决策审核单](../changes/CR-0001-detail-decision-review.md)记录了每项边界例子、推荐项和理由。
+4. **当前状态**：高层推进路线和 CR-0001 的 15 个细部决策点都已确认；你已完成最终复审，并授权更新 conformance 状态和 squash merge PR #5。仍未授权 release、评论 issue、修改其他仓库、force push、删除分支或重新安装本仓库 hook。[细部设计决策审核单](../changes/CR-0001-detail-decision-review.md)记录了每项边界例子、推荐项和理由。
 
 ### 3.2 推荐建议在说什么？
 
@@ -140,11 +140,11 @@
 2. **同意用 Python**：核心逻辑改用 Python 3；没有 Python 的机器不能静默放行，必须明确失败。
 3. **PR #2 不原样合并**：它的好想法可以吸收，但它的错误语义和绕过后门不能进主线。
 4. **安装器先小修止血**：先修“乱删目录、覆盖别人 hook、卸载假成功”这些危险点；完整的 dispatcher/versioned installer 放进 [CR-0002](../changes/CR-0002-deployment-reliability.md)。
-5. **授权后来扩展了**：最初只准改文档；随后你明确授权 push 当前分支/开 PR、冻结接口并开始开发，但 merge、评论 issue、跨仓修改、force push 和重新安装 hook 仍未授权。
+5. **授权后来扩展了**：最初只准改文档；随后你明确授权 push 当前分支/开 PR、冻结接口并开始开发；2026-12-23 又授权更新 conformance 状态并 squash merge PR #5。release、评论 issue、跨仓修改、force push、删除分支和重新安装 hook 仍未授权。
 6. **同日又修正身份模型**：`AGENTS.md` 名单只是旧式/迁移兼容，新版推荐机器可读 JSONL；不搞“本机自述身份”的额外检查层；工具不能证明物理设备，核心是当前 git config + 项目 roster + 上次推送 baseline。
 7. **CR-0001 细部语义已全部确认**：15 个细部决策点都选了推荐项 A；随后 v2 独立演进裁决又取代 D4、细化 D11/D13/D16（含 refs/tips 范围元数据与 `baseline_ambiguous` 必填字段）。现在不再等上游澄清，本地测试 + 用户复审就是本轮判定路径。
 
-注意：前五句只是高层路线；第六点是修正方向，第七点要结合[2026-12-22 v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md)理解。后续[开发启动授权](../decisions/2026-12-22-development-authorization.md)已明确允许接口冻结和开始开发，但仍不能把该授权扩大成 merge、issue 操作、跨仓修改或完整 installer 重设计。
+注意：前五句只是高层路线；第六点是修正方向，第七点要结合[2026-12-22 v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md)理解。后续[开发启动授权](../decisions/2026-12-22-development-authorization.md)允许接口冻结和开始开发，[2026-12-23 最终复审/merge 授权](../decisions/2026-12-23-final-review-merge-authorization.md)允许状态更新和 squash merge PR #5，但不能扩大成 release、issue 操作、跨仓修改或完整 installer 重设计。
 
 ---
 
@@ -181,7 +181,7 @@
 | `mutation_policy` | 修改规则 / 谁能改 | 往白名单里加人/删人必须遵守什么流程 |
 | `legacy` / 兼容模式 | 旧版做法 | 没有新配置文件、继续读 `AGENTS.md` 里 `允许身份：` 行的老项目；这是迁移兼容，不是新项目的推荐写法 |
 | `opt-in` | 默认关闭，要自己主动打开才生效 | 某项目主动选择启用这套协议，或“可选打开某开关” |
-| `candidate conforming implementation` | 候选合规实现（还没完成最终人工复审） | 本项目当前指本地条款级证据已齐备、等待用户逐项复审；复审通过后可称 self-assessed conforming，不需要等上游盖章 |
+| `candidate conforming implementation` | 候选合规实现（还没完成最终人工复审） | 本项目复审前用 candidate；2026-12-23 用户复审通过后，状态已升级为 self-assessed conforming，不需要等上游盖章 |
 | 闭集（closed set） | 只允许从这几个固定选项里选，不能自造新词 | 例如处置结果只能是 4 个固定值之一，写别的就算错 |
 | 单一权威 / 第二权威 | 同一个规则只能有一个地方说了算 | 最怕 `AGENTS.md` 和 `author-drift-guard.json` 两边各写一套，改了这边忘了那边 |
 | 覆盖边界 | 明确说清“我能管什么、管不了什么” | 例如本机钩子拦不住 GitHub 网页端直接合并、`--no-verify` 或没装钩子的电脑 |

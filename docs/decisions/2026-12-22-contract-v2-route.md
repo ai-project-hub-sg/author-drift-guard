@@ -6,7 +6,7 @@
 | 日期 | 2026-12-22 |
 | 决策人 | 用户 |
 | 关联 | [issue #4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)、[CR-0001](../changes/CR-0001-contract-v2-conformance.md)、[CR-0001 审计意见](../audits/CR-0001-audit-opinion.md)、[CR-0002](../changes/CR-0002-deployment-reliability.md)、[CR-0001 细部设计决策审核单](../changes/CR-0001-detail-decision-review.md)、[开发启动授权](2026-12-22-development-authorization.md) |
-| 授权边界 | 本文原始边界是仅文档修订；后续 [开发启动授权](2026-12-22-development-authorization.md) 已部分扩展 push/PR、接口冻结和开发权限；merge、评论 issue、跨仓修改仍未授权 |
+| 授权边界 | 本文原始边界是仅文档修订；后续 [开发启动授权](2026-12-22-development-authorization.md) 已部分扩展 push/PR、接口冻结和开发权限；最终复审与 squash merge PR #5 授权见 [2026-12-23 记录](2026-12-23-final-review-merge-authorization.md)；release、评论 issue、跨仓修改仍未授权 |
 
 ## 0. 一分钟速览
 
