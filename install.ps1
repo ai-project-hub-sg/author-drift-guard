@@ -34,14 +34,28 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
     $env:PSModulePath = $cleanEntries -join ';'
 }
 $project   = Split-Path -Parent $MyInvocation.MyCommand.Path
-$skillSrc  = Join-Path $project 'skill\author-drift-guard'
-$skillName = 'author-drift-guard'
-$targets   = @(
-    "$env:USERPROFILE\.agents\skills\$skillName",
-    "$env:APPDATA\devin\skills\$skillName",
-    "$env:USERPROFILE\.codex\skills\$skillName",
-    "$env:USERPROFILE\.claude\skills\$skillName"
+# 枚举 skill/ 下所有含 SKILL.md 的子目录：本仓除 author-drift-guard 外还携带机器级通用技能，
+# 全部经 junction 挂载生效；新增技能只需放进 skill/<名字>/，无需改动本脚本。
+$skillRoot = Join-Path $project 'skill'
+$skillNames = @(Get-ChildItem -LiteralPath $skillRoot -Directory -Force |
+    Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md') -PathType Leaf } |
+    Sort-Object -Property Name |
+    ForEach-Object { $_.Name })
+if ($skillNames.Count -eq 0) { throw "未找到任何技能（$skillRoot 下没有含 SKILL.md 的子目录）" }
+$skillLibs = @(
+    "$env:USERPROFILE\.agents\skills",
+    "$env:APPDATA\devin\skills",
+    "$env:USERPROFILE\.codex\skills",
+    "$env:USERPROFILE\.claude\skills"
 )
+# 单元 = 一个技能 x 一个技能库；挂载/卸载逐单元处理，冲突聚合计数、末尾统一报错。
+$skillUnits = @()
+foreach ($n in $skillNames) {
+    $src = Join-Path $skillRoot $n
+    foreach ($lib in $skillLibs) {
+        $skillUnits += [pscustomobject]@{ Name = $n; Src = $src; Target = (Join-Path $lib $n) }
+    }
+}
 
 
 function Write-InstallError([string]$Message) {
@@ -69,7 +83,7 @@ function ConvertTo-NormalizedPathText([string]$Path) {
     return ([System.IO.Path]::GetFullPath($Path)).TrimEnd([char[]]@([char]92, [char]47)).ToLowerInvariant()
 }
 
-function Test-LinkPointsToSkill([string]$Path) {
+function Test-LinkPointsToSkill([string]$Path, [string]$Src) {
     if (-not (Test-Path -LiteralPath $Path)) { return $false }
     $item = Get-Item -LiteralPath $Path -Force
     if (-not $item.LinkType) { return $false }
@@ -77,7 +91,7 @@ function Test-LinkPointsToSkill([string]$Path) {
     if ($target -is [array]) { $target = $target[0] }
     if (-not $target) { return $false }
     try {
-        return (ConvertTo-NormalizedPathText $target) -eq (ConvertTo-NormalizedPathText $skillSrc)
+        return (ConvertTo-NormalizedPathText $target) -eq (ConvertTo-NormalizedPathText $Src)
     }
     catch {
         return $false
@@ -95,11 +109,11 @@ function Get-PayloadEntries([string]$Root) {
     } | Sort-Object -Property Relative)
 }
 
-function Test-ExactPayloadDirectory([string]$Path) {
+function Test-ExactPayloadDirectory([string]$Path, [string]$Src) {
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return $false }
     $item = Get-Item -LiteralPath $Path -Force
     if ($item.LinkType) { return $false }
-    $left = @(Get-PayloadEntries $skillSrc)
+    $left = @(Get-PayloadEntries $Src)
     $right = @(Get-PayloadEntries $Path)
     if ($left.Count -ne $right.Count) { return $false }
     for ($i = 0; $i -lt $left.Count; $i++) {
@@ -110,8 +124,8 @@ function Test-ExactPayloadDirectory([string]$Path) {
     return $true
 }
 
-function Remove-ExactPayloadDirectory([string]$Path) {
-    if (-not (Test-ExactPayloadDirectory $Path)) { throw "not an exact payload copy: $Path" }
+function Remove-ExactPayloadDirectory([string]$Path, [string]$Src) {
+    if (-not (Test-ExactPayloadDirectory $Path $Src)) { throw "not an exact payload copy: $Path" }
     Remove-Item -LiteralPath $Path -Recurse -Force
     Write-Output "removed exact legacy payload copy: $Path"
 }
@@ -161,10 +175,11 @@ if (-not $Repo -and ($Update -or $Status -or $MigrateExisting)) { throw "-Update
 
 if ($Uninstall -and -not $Repo) {
     $skipped = 0
-    foreach ($t in $targets) {
+    foreach ($unit in $skillUnits) {
+        $t = $unit.Target
         if (Test-Path -LiteralPath $t) {
             $item = Get-Item -LiteralPath $t -Force
-            if ($item.LinkType -and (Test-LinkPointsToSkill $t)) {
+            if ($item.LinkType -and (Test-LinkPointsToSkill $t $unit.Src)) {
                 $item.Delete()
                 Write-Output "removed link: $t"
             }
@@ -172,8 +187,8 @@ if ($Uninstall -and -not $Repo) {
                 Write-InstallError "链接目标不是当前技能目录，未删除: $t"
                 $skipped += 1
             }
-            elseif (Test-ExactPayloadDirectory $t) {
-                Remove-ExactPayloadDirectory $t
+            elseif (Test-ExactPayloadDirectory $t $unit.Src) {
+                Remove-ExactPayloadDirectory $t $unit.Src
             }
             else {
                 Write-InstallError "实际目录/文件无法证明归属，未删除: $t"
@@ -193,12 +208,13 @@ if ($Repo -and ($Uninstall -or $Update -or $Status)) {
 }
 
 $skillConflicts = 0
-foreach ($t in $targets) {
+foreach ($unit in $skillUnits) {
+    $t = $unit.Target
     $parent = Split-Path -Parent $t
     if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
     if (Test-Path -LiteralPath $t) {
         $item = Get-Item -LiteralPath $t -Force
-        if ($item.LinkType -and (Test-LinkPointsToSkill $t)) {
+        if ($item.LinkType -and (Test-LinkPointsToSkill $t $unit.Src)) {
             $item.Delete()
         }
         elseif ($item.LinkType -and $Force) {
@@ -209,8 +225,8 @@ foreach ($t in $targets) {
             $skillConflicts += 1
             continue
         }
-        elseif (Test-ExactPayloadDirectory $t) {
-            Remove-ExactPayloadDirectory $t
+        elseif (Test-ExactPayloadDirectory $t $unit.Src) {
+            Remove-ExactPayloadDirectory $t $unit.Src
         }
         elseif ($Force) {
             Move-ToBackup $t
@@ -221,8 +237,8 @@ foreach ($t in $targets) {
             continue
         }
     }
-    New-Item -ItemType Junction -Path $t -Target $skillSrc | Out-Null
-    Write-Output "junction: $t -> $skillSrc"
+    New-Item -ItemType Junction -Path $t -Target $unit.Src | Out-Null
+    Write-Output "junction: $t -> $($unit.Src)"
 }
 if ($skillConflicts -gt 0) { throw "install incomplete: $skillConflicts skill target(s) require manual review or -Force" }
 

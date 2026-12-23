@@ -13,8 +13,8 @@
 
 本 CR 把两类「每个新会话重复踩坑」的 agent 操作问题沉淀为文档：**两份相互独立的指引**，各自自洽、单独可读：
 
-- [agent-github-operations.md](../guides/agent-github-operations.md)：GitHub 操作的身份确认、token 卫生与最小 API 路径（issue #9 域）；
-- [cjk-encoding-discipline.md](../guides/cjk-encoding-discipline.md)：中文等非 ASCII 内容跨编码边界的三条纪律（issue #10 域）。
+- [agent-github-operations](../../skill/agent-github-operations/SKILL.md)：GitHub 操作的身份确认、token 卫生与最小 API 路径（issue #9 域）；
+- [cjk-encoding-discipline](../../skill/cjk-encoding-discipline/SKILL.md)：中文等非 ASCII 内容跨编码边界的三条纪律（issue #10 域）。
 
 两份文档的分离是**用户裁决**（2026-12-23 实施中指示）：编码纪律与 git 身份是两个不同的问题，不人为增加耦合。文档间的耦合控制为：头部互相做边界声明（明确彼此是独立主题、防止误读适用范围），正文引用单向——GitHub 文档在写操作处指向编码文档，编码文档正文不依赖 GitHub 文档。
 
@@ -158,3 +158,4 @@ issue #10 曾建议编码纪律「并入 issue #9 规划的文档，或与其并
 |---|---|---|---|
 | v1 | 2026-12-23 | 初稿；实施中按用户裁决将合并文档拆分为两份独立文档 | — |
 | v2 | 2026-12-23 | 按用户复审意见去除机器/仓库特定值：目标身份改从 remote 派生、账号→别名映射外置 `~/.github-ops-aliases`、文档正文与参考实现全部泛化；同步 scrub issue #9 正文中的同类泄漏 | 用户复审意见（与本地实现耦合、下游拷贝需逐份修改不合理） |
+| v3 | 2026-12-23 | 两份指引迁移为 skill 形态 canonical（`skill/<名字>/SKILL.md`），引用同步更新；迁移本身见 CR-0005——D1（同步范围）定案 B 改以 junction 链接机制落地，不产生副本漂移 | 用户复审意见（两份文件本质是技能不是普通文档；链接机制零漂移） |

@@ -181,7 +181,7 @@ class InterfaceArtifactTests(unittest.TestCase):
                 self.assertIn("def %s(" % name, test_source)
 
     def test_markdown_links_and_fences(self):
-        files = list((ROOT / "docs").rglob("*.md")) + [ROOT / "README.md"]
+        files = list((ROOT / "docs").rglob("*.md")) + list((ROOT / "skill").rglob("*.md")) + [ROOT / "README.md"]
         for path in files:
             text = read_text(path)
             with self.subTest(markdown=path):

@@ -5,7 +5,7 @@
 | 状态 | 实施完成，本地验证通过，**待用户复审** |
 | 日期 | 2026-12-23 |
 | 决策人 | 用户 |
-| 关联 | [CR-0004](../changes/CR-0004-agent-ops-disciplines.md)、[issue #9](https://github.com/ai-project-hub-sg/author-drift-guard/issues/9)、[issue #10](https://github.com/ai-project-hub-sg/author-drift-guard/issues/10)、[GitHub 操作指引](../guides/agent-github-operations.md)、[CJK 编码纪律](../guides/cjk-encoding-discipline.md) |
+| 关联 | [CR-0004](../changes/CR-0004-agent-ops-disciplines.md)、[issue #9](https://github.com/ai-project-hub-sg/author-drift-guard/issues/9)、[issue #10](https://github.com/ai-project-hub-sg/author-drift-guard/issues/10)、[GitHub 操作指引](../../skill/agent-github-operations/SKILL.md)、[CJK 编码纪律](../../skill/cjk-encoding-discipline/SKILL.md) |
 | 授权边界 | 授权在 `feat/cr-0004-agent-ops-disciplines` 分支实现 issue #9/#10 需求；**不授权** push、merge、release、issue 评论、跨仓修改、force push、删除分支、重新安装本仓库 hook |
 
 ## 0. 一分钟速览

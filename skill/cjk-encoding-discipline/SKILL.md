@@ -1,8 +1,13 @@
+---
+name: cjk-encoding-discipline
+description: 在把中文等非 ASCII 内容送过任何编码边界（bash heredoc 生成脚本、写文件、调 API/HTTP JSON、控制台输出、进程间管道）之前必读——E1 CJK 不内联进生成的脚本、E2 用编码明确的运行时、E3 写后回读校验。防止中文标题/正文 mojibake 乱码，损坏是概率性的，依赖默认编码即不可信。
+---
+
 # CJK 内容编码纪律：每个边界显式声明
 
 > **适用范围**：agent 在本机产生、搬运、提交任何含中文等非 ASCII 内容时——生成脚本、写文件、调 API、控制台输出。与具体平台或服务无关。
 > **什么时候必读**：会话中第一次要把非 ASCII 内容送过任何编码边界之前。血泪背景见 [issue #10](https://github.com/ai-project-hub-sg/author-drift-guard/issues/10)：2026-12-23 创建 issue #9 时中文标题乱码事故的完整复盘。
-> **不包含什么**：GitHub 操作的身份确认与 token 使用是独立主题，见 [agent-github-operations.md](agent-github-operations.md)。
+> **不包含什么**：GitHub 操作的身份确认与 token 使用是独立主题，见 [agent-github-operations](../agent-github-operations/SKILL.md)。
 
 ## 0. 三条纪律速查
 
@@ -86,4 +91,4 @@ Windows 控制台与 Python stdout 的默认编码（cp936/cp1252）经常把正
 
 ## 6. 已验证样本
 
-本纪律的机制链与三条纪律源自 2026-12-23 issue #9 标题乱码事故的复盘（[issue #10](https://github.com/ai-project-hub-sg/author-drift-guard/issues/10) 已核实机制链），install.ps1 BOM 与 CI PYTHONUTF8 两个正面实例均可在本仓库现状中直接核对；实施过程证据见 [CR-0004 实施决策记录](../decisions/2026-12-23-cr-0004-agent-ops-disciplines-implementation.md)。
+本纪律的机制链与三条纪律源自 2026-12-23 issue #9 标题乱码事故的复盘（[issue #10](https://github.com/ai-project-hub-sg/author-drift-guard/issues/10) 已核实机制链），install.ps1 BOM 与 CI PYTHONUTF8 两个正面实例均可在本仓库现状中直接核对；实施过程证据见 [CR-0004 实施决策记录](../../docs/decisions/2026-12-23-cr-0004-agent-ops-disciplines-implementation.md)。

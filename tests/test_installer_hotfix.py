@@ -35,6 +35,20 @@ def decode(data):
     return data.decode("utf-8", "replace")
 
 
+def repo_skill_names():
+    root = ROOT / "skill"
+    return sorted(d.name for d in root.iterdir() if d.is_dir() and (d / "SKILL.md").is_file())
+
+
+def skill_libs(home, appdata):
+    return [
+        home / ".agents" / "skills",
+        appdata / "devin" / "skills",
+        home / ".codex" / "skills",
+        home / ".claude" / "skills",
+    ]
+
+
 class InstallerHotfixTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="adg-installer-test-"))
@@ -388,6 +402,80 @@ class InstallerHotfixTests(unittest.TestCase):
 
         self.assertEqual(0, proc.returncode, decode(proc.stderr) + decode(proc.stdout))
         self.assertTrue((repo / ".git" / "hooks" / "pre-push.d" / "99-existing").exists())
+
+
+    def assert_all_skills_mounted(self):
+        names = repo_skill_names()
+        self.assertGreaterEqual(len(names), 2, "repo should carry multiple skills for this test to be meaningful")
+        for lib in skill_libs(self.home, self.appdata):
+            for n in names:
+                with self.subTest(lib=str(lib), skill=n):
+                    self.assertTrue((lib / n).exists(), "%s/%s missing" % (lib, n))
+
+    def assert_no_skills_mounted(self):
+        for lib in skill_libs(self.home, self.appdata):
+            for n in repo_skill_names():
+                self.assertFalse(os.path.lexists(lib / n), "%s/%s still present" % (lib, n))
+
+    @unittest.skipUnless(BASH, "bash unavailable")
+    def test_sh_install_mounts_every_repo_skill(self):
+        proc = self.run_sh()
+        self.assertEqual(0, proc.returncode, decode(proc.stderr))
+        self.assert_all_skills_mounted()
+
+    @unittest.skipUnless(BASH, "bash unavailable")
+    def test_sh_uninstall_removes_every_skill_link(self):
+        install = self.run_sh()
+        self.assertEqual(0, install.returncode, decode(install.stderr))
+        proc = self.run_sh("-u")
+        self.assertEqual(0, proc.returncode, decode(proc.stderr) + decode(proc.stdout))
+        self.assert_no_skills_mounted()
+
+    @unittest.skipUnless(BASH, "bash unavailable")
+    def test_sh_conflict_in_one_skill_does_not_block_others(self):
+        blocker = self.home / ".agents" / "skills" / "author-drift-guard"
+        blocker.mkdir(parents=True)
+        keep = blocker / "keep.txt"
+        keep.write_text("important", encoding="utf-8")
+
+        proc = self.run_sh()
+
+        self.assertNotEqual(0, proc.returncode)
+        self.assertTrue(keep.exists())
+        others = [n for n in repo_skill_names() if n != "author-drift-guard"]
+        self.assertTrue(others)
+        for n in others:
+            self.assertTrue((self.home / ".agents" / "skills" / n).exists(), n)
+
+    @unittest.skipUnless(POWERSHELL and os.name == "nt", "Windows PowerShell unavailable")
+    def test_ps_install_mounts_every_repo_skill(self):
+        proc = self.run_ps()
+        self.assertEqual(0, proc.returncode, decode(proc.stderr) + decode(proc.stdout))
+        self.assert_all_skills_mounted()
+
+    @unittest.skipUnless(POWERSHELL and os.name == "nt", "Windows PowerShell unavailable")
+    def test_ps_uninstall_removes_every_skill_link(self):
+        install = self.run_ps()
+        self.assertEqual(0, install.returncode, decode(install.stderr) + decode(install.stdout))
+        proc = self.run_ps("-Uninstall")
+        self.assertEqual(0, proc.returncode, decode(proc.stderr) + decode(proc.stdout))
+        self.assert_no_skills_mounted()
+
+    @unittest.skipUnless(POWERSHELL and os.name == "nt", "Windows PowerShell unavailable")
+    def test_ps_conflict_in_one_skill_does_not_block_others(self):
+        blocker = self.home / ".agents" / "skills" / "author-drift-guard"
+        blocker.mkdir(parents=True)
+        keep = blocker / "keep.txt"
+        keep.write_text("important", encoding="utf-8")
+
+        proc = self.run_ps()
+
+        self.assertNotEqual(0, proc.returncode)
+        self.assertTrue(keep.exists())
+        others = [n for n in repo_skill_names() if n != "author-drift-guard"]
+        self.assertTrue(others)
+        for n in others:
+            self.assertTrue((self.home / ".agents" / "skills" / n).exists(), n)
 
 
 if __name__ == "__main__":
