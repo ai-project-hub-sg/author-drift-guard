@@ -40,8 +40,9 @@ class InterfaceArtifactTests(unittest.TestCase):
         self.assertEqual(schema["properties"]["profile"]["properties"]["spec_sha256"]["pattern"], "^[0-9a-f]{64}$")
         self.assertRegex(mechanism["profile"]["spec_sha256"], r"^[0-9a-f]{64}$")
         self.assertEqual("README.md#coverage-boundary", mechanism["coverage_boundary_ref"])
-        self.assertEqual("<git-dir>/hooks/", mechanism["carrier"]["installed"]["payload_dir"])
-        self.assertEqual("<git-dir>/hooks/pre-push", mechanism["carrier"]["installed"]["entry"])
+        # CR-0002 Slice D:versioned payload 目录 + dispatcher 链式布局
+        self.assertEqual("<git-dir>/hooks/author-drift-guard/", mechanism["carrier"]["installed"]["payload_dir"])
+        self.assertEqual("<git-dir>/hooks/pre-push.d/10-author-drift-guard", mechanism["carrier"]["installed"]["entry"])
 
         source = mechanism["carrier"]["source"]
         paths = [source["hook"], source["core"], source["skill"]] + source["installers"]
@@ -165,8 +166,10 @@ class InterfaceArtifactTests(unittest.TestCase):
         ]:
             with self.subTest(test_id=test_id):
                 self.assertIn(test_id, doc)
-        self.assertIn("待用户最终逐项复审", doc)
-        self.assertIn("不得宣称最终 conforming", doc)
+        # 2026-12-23 最终复审/merge 授权后,状态已从"待复审"推进为"复审通过";
+        # 断言锁定的是当前口径:self-assessed conforming,且不代表上游/第三方认证。
+        self.assertIn("用户最终复审已通过", doc)
+        self.assertIn("不代表上游或第三方认证", doc)
 
     def test_conformance_matrix_test_references_exist(self):
         doc = read_text(ROOT / "docs" / "conformance" / "git-identity-governance-v1.0.0.md")

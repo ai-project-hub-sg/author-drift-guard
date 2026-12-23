@@ -1,14 +1,21 @@
 ﻿# author-drift-guard 安装脚本
 # 用法:
-#   .\install.ps1                  # 仅挂载技能到各 agent 技能库（junction，免复制）
-#   .\install.ps1 -Repo <path>     # 同时把 pre-push 钩子装入该仓库（硬链接优先，回退复制）
-#   .\install.ps1 -Uninstall       # 移除各技能库中的挂载点（不动项目目录）
-#   .\install.ps1 -Force           # 冲突路径移动到备份后重建（不删除原内容）
+#   .\install.ps1                              # 仅挂载技能到各 agent 技能库（junction，免复制）
+#   .\install.ps1 -Repo <path>                 # 挂载技能并把 pre-push dispatcher+payload 装入该仓库
+#   .\install.ps1 -Repo <path> -MigrateExisting  # 显式同意把既有第三方 pre-push 迁移为 pre-push.d/99-existing
+#   .\install.ps1 -Repo <path> -Update         # 原子更新该仓库内已安装的 payload 与入口
+#   .\install.ps1 -Repo <path> -Status         # 报告该仓库安装状态与版本一致性
+#   .\install.ps1 -Repo <path> -Uninstall      # 从该仓库卸载 hook（恢复迁移的第三方 hook）
+#   .\install.ps1 -Uninstall                   # 移除各技能库挂载点（不动任何仓库 hook）
+#   .\install.ps1 -Force                       # 冲突/被修改组件先备份再重建（不删除原内容）
 [CmdletBinding()]
 param(
     [string]$Repo = '',
     [switch]$Uninstall,
-    [switch]$Force
+    [switch]$Force,
+    [switch]$MigrateExisting,
+    [switch]$Update,
+    [switch]$Status
 )
 $ErrorActionPreference = 'Stop'
 $project   = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -94,46 +101,50 @@ function Remove-ExactPayloadDirectory([string]$Path) {
     Write-Output "removed exact legacy payload copy: $Path"
 }
 
-function Test-Python38 {
+function Get-PythonCommand {
+    # 返回 @(exe, 前缀参数数组);未找到返回 $null。与 install.sh 的 find_python 对齐。
     $code = 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)'
     foreach ($cmd in @('python3', 'python')) {
         if (Get-Command $cmd -ErrorAction SilentlyContinue) {
             & cmd.exe /c "$cmd -c `"$code`" >nul 2>nul"
-            if ($LASTEXITCODE -eq 0) { return $true }
+            if ($LASTEXITCODE -eq 0) { return @($cmd, @()) }
         }
     }
     if (Get-Command py -ErrorAction SilentlyContinue) {
         & cmd.exe /c "py -3 -c `"$code`" >nul 2>nul"
-        if ($LASTEXITCODE -eq 0) { return $true }
+        if ($LASTEXITCODE -eq 0) { return @('py', @('-3')) }
     }
-    return $false
+    return $null
 }
 
-function Same-FileContent([string]$A, [string]$B) {
-    if (-not (Test-Path -LiteralPath $A -PathType Leaf)) { return $false }
-    if (-not (Test-Path -LiteralPath $B -PathType Leaf)) { return $false }
-    return (Get-FileHash -LiteralPath $A -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $B -Algorithm SHA256).Hash
+function Invoke-Deploy([string]$Command) {
+    # 仓库 hook 生命周期操作统一委托 deploy.py,与 install.sh 共用同一实现,
+    # 保证核心安全语义跨平台一致（CR-0002 C2-D5）。
+    if (-not (Test-Path -LiteralPath $Repo -PathType Container)) { throw "仓库路径不存在: $Repo" }
+    & git -C $Repo rev-parse --is-inside-work-tree 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "不是 git 仓库: $Repo" }
+    $py = Get-PythonCommand
+    if (-not $py) { throw "未找到 Python >= 3.8；contract v2 hook 不能安全安装/操作" }
+    $deployPy = Join-Path $project 'hooks\deploy.py'
+    $allArgs = @()
+    $allArgs += $py[1]
+    $allArgs += $deployPy
+    $allArgs += $Command
+    $allArgs += $Repo
+    $allArgs += '--source-root'
+    $allArgs += $project
+    if ($Force) { $allArgs += '--force' }
+    if ($MigrateExisting) { $allArgs += '--migrate-existing' }
+    & $py[0] $allArgs
+    if ($LASTEXITCODE -ne 0) { throw "deploy $Command failed (exit $LASTEXITCODE)" }
 }
 
-function Install-PayloadFile([string]$Source, [string]$Destination) {
-    if (Test-Path -LiteralPath $Destination) {
-        if (Same-FileContent $Source $Destination) {
-            Write-Output "already current: $Destination"
-            return
-        }
-        throw "refusing to replace unreviewed file: $Destination"
-    }
-    try {
-        New-Item -ItemType HardLink -Path $Destination -Target $Source -ErrorAction Stop | Out-Null
-        Write-Output "hardlink: $Destination"
-    }
-    catch {
-        Copy-Item -LiteralPath $Source -Destination $Destination
-        Write-Output "copy: $Destination"
-    }
-}
+$modeCount = [int]$Uninstall.IsPresent + [int]$Update.IsPresent + [int]$Status.IsPresent
+if ($modeCount -gt 1) { throw "-Uninstall/-Update/-Status 不能同时使用" }
+if ($MigrateExisting -and ($Uninstall -or $Update -or $Status)) { throw "-MigrateExisting 只能配合安装使用" }
+if (-not $Repo -and ($Update -or $Status -or $MigrateExisting)) { throw "-Update/-Status/-MigrateExisting 需要 -Repo <path>" }
 
-if ($Uninstall) {
+if ($Uninstall -and -not $Repo) {
     $skipped = 0
     foreach ($t in $targets) {
         if (Test-Path -LiteralPath $t) {
@@ -156,6 +167,13 @@ if ($Uninstall) {
         }
     }
     if ($skipped -gt 0) { throw "uninstall incomplete: $skipped target(s) require manual review" }
+    return
+}
+
+if ($Repo -and ($Uninstall -or $Update -or $Status)) {
+    if ($Uninstall) { Invoke-Deploy 'uninstall' }
+    elseif ($Update) { Invoke-Deploy 'update' }
+    else { Invoke-Deploy 'status' }
     return
 }
 
@@ -194,39 +212,6 @@ foreach ($t in $targets) {
 if ($skillConflicts -gt 0) { throw "install incomplete: $skillConflicts skill target(s) require manual review or -Force" }
 
 if ($Repo) {
-    if (-not (Test-Path -LiteralPath $Repo -PathType Container)) { throw "仓库路径不存在: $Repo" }
-    & git -C $Repo rev-parse --is-inside-work-tree 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "不是 git 仓库: $Repo" }
-    if (-not (Test-Python38)) { throw "未找到 Python >= 3.8；contract v2 hook 不能安全安装" }
-
-    $hooksRel = (& git -C $Repo rev-parse --git-path hooks 2>$null)
-    if ($LASTEXITCODE -ne 0 -or -not $hooksRel) { throw "无法解析 git hooks 路径: $Repo" }
-    if ([System.IO.Path]::IsPathRooted($hooksRel)) { $hooksDir = $hooksRel }
-    else { $hooksDir = Join-Path $Repo $hooksRel }
-    if (-not (Test-Path -LiteralPath $hooksDir)) { New-Item -ItemType Directory -Path $hooksDir -Force | Out-Null }
-
-    $payload = @(
-        @{ Name = 'pre-push'; Source = Join-Path $project 'hooks\pre-push' },
-        @{ Name = 'author_drift_guard.py'; Source = Join-Path $project 'hooks\author_drift_guard.py' },
-        @{ Name = 'mechanism.json'; Source = Join-Path $project 'mechanism.json' }
-    )
-    $conflicts = 0
-    foreach ($entry in $payload) {
-        $dst = Join-Path $hooksDir $entry.Name
-        if ((Test-Path -LiteralPath $dst) -and (-not (Same-FileContent $entry.Source $dst)) -and (-not $Force)) {
-            Write-InstallError "hooks 路径已有不同文件，未覆盖: $dst（可用 -Force 备份后重建）"
-            $conflicts += 1
-        }
-    }
-    if ($conflicts -gt 0) { throw "hook install refused: existing files require manual review or -Force" }
-
-    foreach ($entry in $payload) {
-        $dst = Join-Path $hooksDir $entry.Name
-        if ((Test-Path -LiteralPath $dst) -and (-not (Same-FileContent $entry.Source $dst))) {
-            Move-ToBackup $dst
-        }
-        Install-PayloadFile $entry.Source $dst
-    }
-    Write-Output "hook payload installed: $hooksDir"
+    Invoke-Deploy 'install'
 }
 Write-Output 'done.'

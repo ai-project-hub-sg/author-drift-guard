@@ -45,10 +45,10 @@
 
 `carrier.installed` 只允许：
 
-- `payload_dir`：安装后的 payload 目录描述；当前 Slice H hotfix 保持单 hook 安装模型，payload 文件直接位于有效 hooks 目录。descriptor 中的 `<git-dir>/hooks/` 是默认布局占位符；实际安装必须以 `git rev-parse --git-path hooks` 的解析结果为准，因此 linked worktree、submodule 或自定义 `core.hooksPath` 可能不是 worktree 下字面的 `.git/hooks`；
-- `entry`：安装后的 hook entry 描述，同样按有效 hooks 目录解释。
+- `payload_dir`：安装后的 payload 目录描述；CR-0002 Slice D 起为 `<git-dir>/hooks/author-drift-guard/`（versioned payload，含 manifest.json）。descriptor 中的 `<git-dir>/hooks/` 是默认布局占位符；实际安装必须以 `git rev-parse --git-path hooks` 的解析结果为准，因此 linked worktree、submodule 或自定义 `core.hooksPath` 可能不是 worktree 下字面的 `.git/hooks`；
+- `entry`：安装后的 hook entry 描述，同样按有效 hooks 目录解释。Slice D 起为 `<git-dir>/hooks/pre-push.d/10-author-drift-guard`（链式入口转发器）；git 直接调用的 `<git-dir>/hooks/pre-push` 是 dispatcher，属共享基础设施，不独属本机制。
 
-CR-0002 Slice D 若引入 dispatcher/versioned payload，把 payload 移入单独目录，必须显式修改本 descriptor 与安装器测试；不得把未来布局提前写成当前事实。
+Slice D 布局相关源文件：dispatcher 模板 `hooks/dispatcher`、链入口模板 `hooks/chain-entry`、部署引擎 `hooks/deploy.py`（列入 `carrier.source.installers`）；闭集 schema 未为它们单开字段，安装现场的机器真相以 manifest.json 为准。Slice H 时代的扁平布局（payload 文件直接位于有效 hooks 目录）为 legacy 形态，installer 识别 shim 标记后备份迁移；descriptor 不再把它写成当前事实。
 
 source 中的路径必须相对于仓库根存在；唯一例外是在接口 freeze 刚完成、实现尚未落地时，`core` 可以处于 planned/missing 状态并被测试矩阵标红。进入实现评审前必须存在。
 

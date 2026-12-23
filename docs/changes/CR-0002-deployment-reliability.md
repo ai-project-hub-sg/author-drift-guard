@@ -2,12 +2,12 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 边界已确认 / Slice H hotfix 已实现并有本地测试 / Slice D 详细设计待后续审核 |
-| 日期 | 2026-12-22 |
+| 状态 | Slice H hotfix 已合入 main（PR #5）/ **Slice D 已在 `feat/cr-0002-deployment-reliability` 分支实现完毕，待用户复审** |
+| 日期 | 2026-12-22（Slice D 实施定案 2026-12-23） |
 | 来源 | 从 [CR-0001](CR-0001-contract-v2-conformance.md) 拆出；依据 [CR-0001 审计意见](../audits/CR-0001-audit-opinion.md) §3.6/§4.1 与 [2026-12-22 用户裁决](../decisions/2026-12-22-contract-v2-route.md) |
 | 变更类型 | 安装、更新、卸载、多 hook 共存、部署可靠性 |
-| 审核门 | hotfix/dispatcher 边界与 Slice H 窄范围 hotfix 已通过；**Slice D 完整 dispatcher/versioned installer 审核门未打开** |
-| 当前授权 | 见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)与[2026-12-23 最终复审/merge 授权](../decisions/2026-12-23-final-review-merge-authorization.md)：Slice H 可作为窄范围安全 hotfix 先行，PR #5 squash merge 已授权；**不授权评论 issue、修改其他仓库或完整 Slice D** |
+| 审核门 | hotfix/dispatcher 边界与 Slice H 窄范围 hotfix 已通过；Slice D 由用户 2026-12-23 直接授权实施（见下），**实施结果复审门待用户打开** |
+| 当前授权 | [2026-12-23 Slice D 实施授权与定案](../decisions/2026-12-23-cr-0002-slice-d-implementation.md)：授权在分支上直接实现完整 Slice D，C2-D2~D5 按推荐值、C2-D6 测试比较后定案；**不授权 push、开 PR、merge、release、issue 评论、跨仓修改、force push、删除分支、重新安装本仓库 hook** |
 
 ## 0. 一分钟速览
 
@@ -170,17 +170,17 @@ CR-0001 可以先完成接口与核心 conformance 评审，不等待本 CR 全�
 - author-drift-guard 在 apd 的端到端 dogfooding；
 - 本仓库自身重新安装新版 hook。
 
-## 8. 待实施决策点
+## 8. 待实施决策点（已于 2026-12-23 全部定案）
 
-| id | 决策点 | 建议 |
+| id | 决策点 | 定案（证据见 [Slice D 实施决策记录](../decisions/2026-12-23-cr-0002-slice-d-implementation.md)） |
 |---|---|---|
-| C2-D1 | hotfix 是否作为独立 PR 先行 | 是；保持小 diff，不混入 dispatcher |
-| C2-D2 | dispatcher 是否采用 `pre-push.d` 目录 | 推荐采用；简单、可审计、兼容外部 hook |
-| C2-D3 | manifest 格式 | 建议 JSON，闭集字段，含文件哈希 |
-| C2-D4 | 迁移未知 hook 的默认行为 | 默认拒绝；只有用户显式选择后才迁移 |
-| C2-D5 | PowerShell/sh 功能对齐程度 | 核心安全语义必须一致，平台细节可分流 |
-| C2-D6 | 子 hook 失败时 fail-fast 还是运行全部后聚合 | 建议实施前用测试矩阵比较；无论选哪种，不得吞退出码 |
+| C2-D1 | hotfix 是否作为独立 PR 先行 | 已是历史事实：Slice H 随 PR #5 合入 |
+| C2-D2 | dispatcher 是否采用 `pre-push.d` 目录 | **采用** |
+| C2-D3 | manifest 格式 | **JSON、顶层字段闭集、含文件 sha256**；schema 固化为 `schemas/install-manifest-v1.schema.json` |
+| C2-D4 | 迁移未知 hook 的默认行为 | **默认拒绝**；仅显式 `--migrate-existing` / `-MigrateExisting` 迁移，`--force` 不能绕过 |
+| C2-D5 | PowerShell/sh 功能对齐程度 | **单一 Python 部署引擎 `hooks/deploy.py`**，两安装器共同委托，安全语义字面一致 |
+| C2-D6 | 子 hook 失败时 fail-fast 还是运行全部后聚合 | **运行全部后聚合首个非零退出码（aggregate）**；两变体经同一测试矩阵实跑对比，证据与理由见决策记录 §4 |
 
 ## 9. 当前结论
 
-CR-0002 的 hotfix/dispatcher 边界已确认；Slice H 窄范围安全 hotfix 可先行。完整 dispatcher/versioned installer 仍是待审核设计，必须作为本 CR 后续独立实现 slice 审核。
+CR-0002 的 hotfix/dispatcher 边界已确认；Slice H 窄范围安全 hotfix 已随 PR #5 合入 main。Slice D 完整 dispatcher/versioned installer 已按用户 2026-12-23 直接授权在 `feat/cr-0002-deployment-reliability` 分支实现：dispatcher/chain、versioned payload + manifest、迁移、安全卸载、update/status 与 §6 测试矩阵用例均已落地。**实施结果待用户复审**；复审通过前不 push、不开 PR、不 merge，CR-0002 不视为完成。

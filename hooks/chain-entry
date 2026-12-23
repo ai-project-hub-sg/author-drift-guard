@@ -1,0 +1,21 @@
+#!/bin/sh
+# author-drift-guard:chain-entry:v1
+#
+# 链式入口转发器:把调用原样转给 versioned payload 入口。
+# 本文件安装在 <git-dir>/hooks/pre-push.d/10-author-drift-guard;
+# payload 在 <git-dir>/hooks/author-drift-guard/。payload 缺失时 fail-closed。
+
+self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
+if [ -z "$self_dir" ]; then
+    echo "author-drift-guard: 无法解析 chain entry 目录,fail-closed" >&2
+    exit 1
+fi
+
+target="$self_dir/../author-drift-guard/pre-push"
+if [ ! -f "$target" ]; then
+    echo "author-drift-guard: payload 入口缺失: $target(fail-closed)" >&2
+    echo "push 已阻断。请重新运行 installer 或修复 payload。" >&2
+    exit 1
+fi
+
+exec "$target" "$@"

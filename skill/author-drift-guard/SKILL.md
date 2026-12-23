@@ -62,11 +62,12 @@ description: 在任何会向远端仓库推送提交的 git push 执行前拦截
 
 ## 扫描方式：必须调用核心 CLI
 
-agent 不得用 grep/sed 或临时 git log 规则复制一套实现。consumer 仓库中核心通常不在 worktree 的 `hooks/` 目录，而是随 hook payload 安装到真实 git hooks 目录；必须先按目标仓库现场解析路径。能定位核心时，调用：
+agent 不得用 grep/sed 或临时 git log 规则复制一套实现。consumer 仓库中核心通常不在 worktree 的 `hooks/` 目录，而是随 hook payload 安装到真实 git hooks 目录；必须先按目标仓库现场解析路径。CR-0002 Slice D 起核心位于 versioned payload 目录；Slice H 时代的扁平安装是 legacy 布局，两者都要识别。能定位核心时，调用：
 
 ```bash
 hooks_dir=$(git rev-parse --git-path hooks)
-core="$hooks_dir/author_drift_guard.py"
+core="$hooks_dir/author-drift-guard/author_drift_guard.py"   # Slice D versioned payload 布局
+[ -f "$core" ] || core="$hooks_dir/author_drift_guard.py"    # legacy 扁平布局回退
 python "$core" scan <remote> <url>
 ```
 
