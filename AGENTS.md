@@ -20,7 +20,7 @@
 
 ## agent 操作纪律
 
-- 对 GitHub 做任何操作（开 issue/PR、评论、查 CI、merge）前，先读 [docs/guides/agent-github-operations.md](docs/guides/agent-github-operations.md)：目标身份确认、token 获取顺序与卫生、用前验证、最小 API 路径。
-- 把中文等非 ASCII 内容送过任何编码边界（生成脚本、写文件、调 API）前，先读 [docs/guides/cjk-encoding-discipline.md](docs/guides/cjk-encoding-discipline.md)：CJK 不内联、编码明确的运行时、写后回读校验。
+- 对 GitHub 做任何操作（开 issue/PR、评论、查 CI、merge）前，先读 [skill/agent-github-operations/SKILL.md](skill/agent-github-operations/SKILL.md)：目标身份确认、token 获取顺序与卫生、用前验证、最小 API 路径。
+- 把中文等非 ASCII 内容送过任何编码边界（生成脚本、写文件、调 API）前，先读 [skill/cjk-encoding-discipline/SKILL.md](skill/cjk-encoding-discipline/SKILL.md)：CJK 不内联、编码明确的运行时、写后回读校验。
 
 姊妹项目：`../ai-signature-guard`（防 AI 署名泄漏，同一套双层结构）。

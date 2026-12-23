@@ -11,15 +11,13 @@
 #   ./install.sh -f                       # 冲突/被修改组件先备份再重建（不删除原内容）
 set -euo pipefail
 project="$(cd "$(dirname "$0")" && pwd)"
-skill_src="$project/skill/author-drift-guard"
-name='author-drift-guard'
 home_dir="${USERPROFILE:-$HOME}"
 appdata="${APPDATA:-$home_dir/.config}"
-targets=(
-  "$home_dir/.agents/skills/$name"
-  "$appdata/devin/skills/$name"
-  "$home_dir/.codex/skills/$name"
-  "$home_dir/.claude/skills/$name"
+skill_libs=(
+  "$home_dir/.agents/skills"
+  "$appdata/devin/skills"
+  "$home_dir/.codex/skills"
+  "$home_dir/.claude/skills"
 )
 
 fail() { echo "error: $*" >&2; exit 1; }
@@ -135,24 +133,40 @@ if [ -z "$repo" ] && { [ "$do_update" = 1 ] || [ "$do_status" = 1 ] || [ "$migra
   fail "--update/--status/--migrate-existing 需要 -r <repo>"
 fi
 
+# 枚举 skill/ 下所有含 SKILL.md 的子目录：本仓除 author-drift-guard 外还携带机器级通用技能，
+# 全部经链接挂载生效；新增技能只需放进 skill/<名字>/，无需改动本脚本。
+# link_points_to_skill / payload_dir_matches 读取全局 skill_src，逐技能赋值后即对当前技能生效。
+skill_names=()
+for d in "$project/skill"/*/; do
+  [ -f "${d}SKILL.md" ] || continue
+  skill_names+=("$(basename "$d")")
+done
+if [ "${#skill_names[@]}" -eq 0 ]; then
+  fail "未找到任何技能（$project/skill 下没有含 SKILL.md 的子目录）"
+fi
+
 if [ "$uninstall" = 1 ] && [ -z "$repo" ]; then
   status=0
-  for t in "${targets[@]}"; do
-    if [ -L "$t" ]; then
-      if link_points_to_skill "$t"; then
-        rm -f "$t" && echo "removed link: $t" || status=1
-      else
-        echo "error: 链接目标不是当前技能目录，未删除: $t" >&2
-        status=1
+  for name in "${skill_names[@]}"; do
+    skill_src="$project/skill/$name"
+    for lib in "${skill_libs[@]}"; do
+      t="$lib/$name"
+      if [ -L "$t" ]; then
+        if link_points_to_skill "$t"; then
+          rm -f "$t" && echo "removed link: $t" || status=1
+        else
+          echo "error: 链接目标不是当前技能目录，未删除: $t" >&2
+          status=1
+        fi
+      elif [ -e "$t" ]; then
+        if payload_dir_matches "$t"; then
+          remove_exact_payload_dir "$t" || status=1
+        else
+          echo "error: 实际目录/文件无法证明归属，未删除: $t" >&2
+          status=1
+        fi
       fi
-    elif [ -e "$t" ]; then
-      if payload_dir_matches "$t"; then
-        remove_exact_payload_dir "$t" || status=1
-      else
-        echo "error: 实际目录/文件无法证明归属，未删除: $t" >&2
-        status=1
-      fi
-    fi
+    done
   done
   exit "$status"
 fi
@@ -181,8 +195,11 @@ if [ -n "$repo" ] && { [ "$uninstall" = 1 ] || [ "$do_update" = 1 ] || [ "$do_st
 fi
 
 status=0
-for t in "${targets[@]}"; do
-  link_dir "$t" "$skill_src" || status=1
+for name in "${skill_names[@]}"; do
+  skill_src="$project/skill/$name"
+  for lib in "${skill_libs[@]}"; do
+    link_dir "$lib/$name" "$skill_src" || status=1
+  done
 done
 [ "$status" = 0 ] || exit "$status"
 

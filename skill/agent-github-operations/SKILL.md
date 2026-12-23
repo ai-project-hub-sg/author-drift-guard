@@ -1,8 +1,13 @@
+---
+name: agent-github-operations
+description: 在对 GitHub 执行任何操作（开 issue/PR、改标题正文、评论、查 CI/workflow 状态、merge、调 GitHub API 或 gh CLI）之前必读——目标账号身份确认（从 remote 派生）、token 获取 fallback 顺序与本机凭据约定（Windows 凭据管理器别名加 ~/.github-ops-aliases 映射）、token 卫生（仅内存、绝不打印落盘）、用前 GET /user 验证、最小 API 路径表。防止用错账号、泄漏 token、每会话重复踩认证坑。
+---
+
 # Agent GitHub 操作指引：身份确认、token 卫生与 API 路径
 
 > **适用范围**：任何需要在本机对 GitHub 执行操作的 agent 会话——开 issue/PR、改标题或正文、评论、查 CI 状态、merge 等。
 > **什么时候必读**：会话中第一次要调 GitHub API 或 gh CLI 之前，整份读完再动手。本指引的存在理由是：认证的坑每个新会话都会重踩一遍（复盘见 [issue #9](https://github.com/ai-project-hub-sg/author-drift-guard/issues/9)），读完本文档可以一次绕开。
-> **不包含什么**：中文等非 ASCII 内容跨编码边界的纪律是独立主题，见 [cjk-encoding-discipline.md](cjk-encoding-discipline.md)；本文只在写操作处引用它。
+> **不包含什么**：中文等非 ASCII 内容跨编码边界的纪律是独立主题，见 [cjk-encoding-discipline](../cjk-encoding-discipline/SKILL.md)；本文只在写操作处引用它。
 > **可移植性约定**：本文档是通用文档——操作性内容不含任何机器或仓库特有的值（账号名、凭据别名、路径）；所有具体值要么从 git 仓库本身派生，要么从本机不进 git 的配置文件读取（§2），拷贝到任何仓库或机器都不需要修改。文中的 issue 链接是对事故复盘原始记录的 canonical 引用，在任何拷贝中指向同一处，属有意保留。
 
 ## 0. 速查清单
@@ -11,7 +16,7 @@
 2. **取 token**：按 fallback 顺序获取；账号→凭据别名映射查本机配置文件；禁止静默使用来路不对的凭据（§2）。
 3. **守卫生**：token 只在内存，绝不打印、绝不落盘、绝不贴进对话（§3）。
 4. **验身份**：`GET /user` 比对 login 与目标身份，验仓库 permissions；不一致就停下来问用户（§4）。
-5. **执行操作**：最小 API 路径表见 §5；写操作先确认用户授权（§6）；body 含中文等非 ASCII 内容时先读[编码纪律文档](cjk-encoding-discipline.md)。
+5. **执行操作**：最小 API 路径表见 §5；写操作先确认用户授权（§6）；body 含中文等非 ASCII 内容时先读[编码纪律文档](../cjk-encoding-discipline/SKILL.md)。
 6. **回读校验**：写操作后立即回读比对——这是编码纪律文档 E3 的要求，对 GitHub 写操作同样适用。
 
 ## 1. 先确定目标账号身份
@@ -90,7 +95,7 @@ User-Agent: {any-nonempty-string}
 | 查 run 的 job | `GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs` | 看各 job conclusion |
 | 查 commit 的 check | `GET /repos/{owner}/{repo}/commits/{ref}/check-runs` | PR 页面底部同款状态 |
 
-列表端点默认分页 30 条，用 `per_page` 调整。rate limit 对未认证请求极紧（每 IP 每小时 60 次），认证后宽裕得多——这也是不要裸调 API 的原因之一。写操作 body 若含中文等非 ASCII 内容，怎么构造字节、怎么回读校验，遵守[编码纪律文档](cjk-encoding-discipline.md)，本文不重复其规则。
+列表端点默认分页 30 条，用 `per_page` 调整。rate limit 对未认证请求极紧（每 IP 每小时 60 次），认证后宽裕得多——这也是不要裸调 API 的原因之一。写操作 body 若含中文等非 ASCII 内容，怎么构造字节、怎么回读校验，遵守[编码纪律文档](../cjk-encoding-discipline/SKILL.md)，本文不重复其规则。
 
 ## 6. 授权边界提醒
 
@@ -180,4 +185,4 @@ assert login == owner, 'wrong identity; stop and ask the user'
 
 ## 8. 已验证样本
 
-本指引的全部关键路径——remote 派生 owner、配置文件查别名、CredRead 读取、`/user` 身份验证、仓库 permissions、`actions/runs`、`check-runs`、`jobs`——于 2026-12-23 在本机实测通过（端到端链路逐环为真），环境与输出证据见 [CR-0004 实施决策记录](../decisions/2026-12-23-cr-0004-agent-ops-disciplines-implementation.md)。
+本指引的全部关键路径——remote 派生 owner、配置文件查别名、CredRead 读取、`/user` 身份验证、仓库 permissions、`actions/runs`、`check-runs`、`jobs`——于 2026-12-23 在本机实测通过（端到端链路逐环为真），环境与输出证据见 [CR-0004 实施决策记录](../../docs/decisions/2026-12-23-cr-0004-agent-ops-disciplines-implementation.md)。
