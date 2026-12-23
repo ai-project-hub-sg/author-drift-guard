@@ -38,6 +38,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 冻结时门禁需要完整历史计算 merge-base;浅 checkout 会让基线不可用。
+          fetch-depth: 0
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -58,6 +61,31 @@ jobs:
               sys.exit(1)
           print('LF checkout verified: ' + ', '.join(files))
           "
+
+      # 冻结/版本化 Markdown 的一次性链接门禁必须显式执行。
+      # 基线缺失时 shell 先失败;全零 before 只在初始推送时显式声明无概念基线。
+      - name: Check freeze-time markdown links
+        shell: bash
+        env:
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ -n "$EVENT_BASE_SHA" ]; then
+            baseline="$EVENT_BASE_SHA"
+          else
+            baseline="$EVENT_BEFORE_SHA"
+          fi
+          if [ -z "$baseline" ]; then
+            echo "freeze-time baseline missing: neither pull_request base nor push before is available" >&2
+            exit 1
+          fi
+          zero40=0000000000000000000000000000000000000000
+          zero64=0000000000000000000000000000000000000000000000000000000000000000
+          if [ "$baseline" = "$zero40" ] || [ "$baseline" = "$zero64" ]; then
+            python scripts/check_markdown_lifecycle.py freeze --initial-commit
+          else
+            python scripts/check_markdown_lifecycle.py freeze --base "$baseline"
+          fi
 
       # -v:让 skip 的平台相关用例逐条可见(含跳过原因),满足 issue #7 验收标准。
       - name: Run test suite

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """Static validation for frozen interface artifacts."""
 
+import importlib.util
 import json
 import re
 import subprocess
@@ -10,6 +11,11 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+CHECKER = ROOT / "scripts" / "check_markdown_lifecycle.py"
+
+spec = importlib.util.spec_from_file_location("check_markdown_lifecycle", str(CHECKER))
+markdown_lifecycle = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(markdown_lifecycle)
 
 
 def read_text(path):
@@ -181,19 +187,42 @@ class InterfaceArtifactTests(unittest.TestCase):
                 self.assertIn("def %s(" % name, test_source)
 
     def test_markdown_links_and_fences(self):
-        files = list((ROOT / "docs").rglob("*.md")) + list((ROOT / "skill").rglob("*.md")) + [ROOT / "README.md"]
-        for path in files:
-            text = read_text(path)
-            with self.subTest(markdown=path):
-                fences = [line for line in text.split("\n") if re.match(r"^(```|~~~)", line)]
-                self.assertEqual(0, len(fences) % 2, "unbalanced fence")
-                for match in re.finditer(r"\[[^\]]+\]\(([^)]+)\)", text):
-                    url = match.group(1).strip()
-                    if not url or url.startswith(("http://", "https://", "mailto:", "#")):
-                        continue
-                    target = url.split("#", 1)[0]
-                    if target:
-                        self.assertTrue((path.parent / target).resolve().exists(), "%s -> %s" % (path, url))
+        result = markdown_lifecycle.check_steady(ROOT)
+        self.assertEqual([], result.issues)
+
+    def test_documentation_map_entry_contract(self):
+        sys.path.insert(0, str(ROOT / "tests"))
+        import test_author_drift_guard as harness
+
+        agents = read_text(ROOT / "AGENTS.md")
+        docs_map = read_text(ROOT / "docs" / "README.md")
+        self.assertEqual(1, agents.count("[docs/README.md](docs/README.md)"))
+        scan = harness.adg.scan_identity_file(ROOT, "AGENTS.md")
+        self.assertEqual(["require_unify"], scan.policies)
+        self.assertEqual(0, scan.roster_line_count)
+        self.assertEqual(2, scan.outside_roster_lines)
+        self.assertEqual([], scan.invalid_roster)
+        self.assertEqual([], scan.marker_errors)
+        self.assertIn("当前 canonical 入口", docs_map)
+        self.assertIn("../governance/document-lifecycle.json", docs_map)
+        self.assertIn("不复制分类 glob", docs_map)
+        for glob_text in [
+            "docs/changes/**/*.md",
+            "docs/decisions/**/*.md",
+            "docs/interfaces/**/*.md",
+            "skill/**/*.md",
+        ]:
+            with self.subTest(duplicated_glob=glob_text):
+                self.assertNotIn(glob_text, docs_map)
+
+    def test_writing_guide_templates_omit_realtime_status_fields(self):
+        guide = read_text(ROOT / "docs" / "guides" / "writing-readable-governance-docs.md")
+        for field in ["状态", "后续状态", "当前有效性"]:
+            with self.subTest(status_field=field):
+                self.assertNotIn("| %s |" % field, guide)
+        self.assertIn("生命周期、修订与复审", guide)
+        self.assertIn("引用写法与 permalink 边界", guide)
+        self.assertIn("决策记录模板", guide)
 
 
 if __name__ == "__main__":
