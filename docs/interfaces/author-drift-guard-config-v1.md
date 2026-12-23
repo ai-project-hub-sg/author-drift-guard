@@ -54,7 +54,7 @@
 5. 不以 `/` 结尾；
 6. 按 UTF-8 文本解释，不做大小写折叠或 Unicode 归一化。
 
-实现解析后必须确认路径仍在仓库根内。`roster.path` 指向的文件必须存在；若路径或最终 realpath 因符号链接跳出仓库根，按配置结构错误处理。`decision_log.path` 在 v1 中只作为输出配方指针，不要求文件已存在，但仍必须满足上述 lexical path 规则。
+实现解析后必须确认路径仍在仓库根内。`roster.path` 指向的文件必须存在；若路径或最终 realpath 因符号链接跳出仓库根，按配置结构错误处理。`decision_log.path` 在 v1 中只作为输出配方指针，不要求目标文件已存在，但其解析后的目标位置同样必须留在仓库根内；即使文件尚不存在，只要父路径符号链接或 realpath 会跳出仓库根，也按配置结构错误处理。
 
 ## 5. 对象字段
 
@@ -71,9 +71,9 @@
 
 配置模式下 roster 只认该对象声明的位置与格式：
 
-- 未声明 `roster` 时视为空 roster；此时 `AGENTS.md` / `AGENTS.override.md` 约束区或 legacy 约定块中的 `允许身份：` 行按未声明 roster/多权威结构错误处理；
-- 声明 JSONL roster 后，任何 AGENTS roster 行都是多权威硬错误；
-- 声明某一 legacy 文件后，只有该文件中的 roster 行有效，其他 AGENTS 文件中的 roster 行是多权威硬错误。
+- 未声明 `roster` 时视为空 roster；此时 AGENTS* 约束区/legacy 约定块或其他 tracked CONSTRAINTS 标记块中的 `允许身份：` 行按未声明 roster/多权威结构错误处理；
+- 声明 JSONL roster 后，任何在 CONSTRAINTS 标记块或 legacy 身份块中被识别出的 AGENTS roster 行都是多权威硬错误；
+- 声明某一 legacy 文件后，只有该文件 legacy 身份块中的 roster 行有效，其他 AGENTS 文件中被识别出的 roster 行是多权威硬错误；普通正文中的示例性 `允许身份：` 文本不扫描、不纳入 roster。
 
 ### 5.2 `decision_log`
 
@@ -103,19 +103,23 @@
 
 ### 6.3 `policy`
 
-- `allow_any`：所有作者视为通过名单门，但 baseline 门和结构硬错误仍执行。
-- `require_unify`：名单外作者政策硬阻断，不输出 confirmation event；结构检查和 baseline 门照常执行。roster 内作者仍属合法集合，若与 baseline 不一致仍需要确认。
-- `ask_each_time`：命中名单门或 baseline 门时暂停并由人选择四条处置之一。
+- `ask_each_time`：命中名单门或 baseline 门时暂停并由人选择四条处置之一。**这是唯一 conforming policy。**
+- `allow_any`：所有作者视为通过名单门，但 baseline 门和结构硬错误仍执行。它是 legacy/non-conforming migration mode，不得包装成 conforming 配置。
+- `require_unify`：名单外作者政策硬阻断，不输出 confirmation event；结构检查和 baseline 门照常执行。roster 内作者仍属合法集合，若与 baseline 不一致仍需要确认。它是 legacy/non-conforming migration mode，不表示设备绑定。
 
 ## 7. legacy fallback
 
 没有 `author-drift-guard.json` 时进入 legacy 模式：
 
-- 只解析 `AGENTS.md` / `AGENTS.override.md` 的 legacy 约定块和三枚举策略；
+- 只解析 AGENTS* 兼容路径的 legacy 约定块；根 `AGENTS.md` / `AGENTS.override.md` 保留历史兼容，nested tracked AGENTS 文件也扫描 roster/email hygiene。项目级 legacy policy 只由根 `AGENTS.md` / `AGENTS.override.md` 决定，nested 文件中的 policy 行不作为项目级权威；
 - 不执行 repo-local 硬检查，不读取外部 JSONL roster；
 - 仍执行 legacy 适用的约束区/legacy 块 email hygiene、roster 行语法、roster 单一性检查；
 - 每次 push 输出简短、非阻断迁移提示；提示不得通过隐藏开关或环境变量关闭；
 - legacy 模式不是完整 contract v2 配置模式，coverage 不得把它包装成完整 conformance。
+
+## 7.1 约束区扫描范围
+
+无论配置模式还是 legacy fallback，email hygiene 都会扫描所有 tracked worktree 文件中的 `CONSTRAINTS:BEGIN/END` 标记块。普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫描。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时必须 fail-closed。
 
 ## 8. 示例
 

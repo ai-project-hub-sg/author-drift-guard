@@ -7,12 +7,13 @@
 | 关联 | [CR-0001](CR-0001-contract-v2-conformance.md)、[2026-12-22 推进路线裁决](../decisions/2026-12-22-contract-v2-route.md) |
 | 用途 | 把 CR-0001 的细部设计拆成可逐项拍板的问题；每项给出边界例子、推荐选项和推荐原因 |
 | 授权边界 | 本文记录细部决策确认；后续 push/PR、接口冻结和开发启动授权见 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md)，仍不授权 merge、评论 issue 或修改其他仓库 |
+| 后续状态 | [2026-12-22 v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md) 已取代 D4，并细化 D11/D13/D16；本文保留原确认过程作历史记录，实施以最新决策链为准 |
 
 ## 0. 一分钟速览
 
 本文把 CR-0001 的细部设计拆成 **15 个细部决策点**；全部 15 项均已按推荐项 A 确认：
 
-1. **核心身份语义（已确认）**：D1=A（roster 不免 baseline）、D4=A（最近有效 push tip 作者集合）、D8=A（JSONL 优先）、D9=A（不增加本机自述身份层）。
+1. **核心身份语义（已确认）**：D1=A（roster 不免 baseline）、D4=A（最近有效 push tip 作者集合；后被 V2-B1a 取代）、D8=A（JSONL 优先）、D9=A（不增加本机自述身份层）。
 2. **配置与结构规则（已确认）**：D5=A（严格根级 JSON 配置）、D10=A（严格 JSONL schema）、D11=A（保留 legacy policy 但不跳过 baseline/结构）、D12=A（按机制矩阵检查）、D13=A（约束区 + legacy 块扫描）、D17=A（精确匹配 + legacy email-only 兼容）、D18=A（legacy fallback 保留但提示迁移）。
 3. **执行与证据边界（已确认）**：D14=A（保守降级）、D15=A（当前 worktree 快照）、D16=A（事件严格去身份化）、D6=A（0.x + 版本单一来源）。
 
@@ -86,7 +87,7 @@ D5=A；D10 我要改成 B；D11/D12 暂不确定
 
 ### D4. baseline 具体取“哪批作者”？
 
-**确认状态**：用户已于 2026-12-22 选择 A（最近有效 push tip 作者集合）。
+**确认状态**：用户曾于 2026-12-22 选择 A（最近有效 push tip 作者集合）；该结论随后被 V2-B1a 取代。当前实施口径是 reflog 辅助过滤的 local-author baseline，详见 [v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md)。本节以下内容保留为历史决策过程，不再作为实施语义。
 
 **要确认什么**：last-push baseline 是取上次 push 更新的分支 tip 作者集合，还是取上次 push 引入的所有提交作者集合。
 
@@ -225,7 +226,7 @@ D5=A；D10 我要改成 B；D11/D12 暂不确定
 
 ### D11. legacy policy 扩展是否保留？
 
-**确认状态**：用户已于 2026-12-22 选择 A（保留 legacy policy，但不跳过 baseline/结构检查）。
+**确认状态**：用户已于 2026-12-22 选择 A（保留 legacy policy，但不跳过 baseline/结构检查）；随后 V2-P1 进一步明确：只有 `ask_each_time` 是 conforming policy，`allow_any` / `require_unify` 是 legacy/non-conforming migration modes。
 
 **要确认什么**：配置模式是否保留 `allow_any` / `require_unify` / `ask_each_time` 三枚举，以及如何约束前两个 legacy 扩展。
 
@@ -280,7 +281,7 @@ D5=A；D10 我要改成 B；D11/D12 暂不确定
 
 ### D13. 约束区和 legacy 块扫描范围怎么定？
 
-**确认状态**：用户已于 2026-12-22 选择 A（约束区 + legacy 块保守扫描）。
+**确认状态**：用户已于 2026-12-22 选择 A（约束区 + legacy 块保守扫描）；随后 V2-C1 进一步明确：扫描所有 tracked worktree 文件中的 CONSTRAINTS 标记块，legacy 无标记身份块只按 AGENTS* 兼容扫描。
 
 **要确认什么**：哪些文档区域要做 email/token 结构卫生检查，`允许身份：` roster 行如何例外。
 
@@ -417,7 +418,7 @@ D5=A；D10 我要改成 B；D11/D12 暂不确定
 
 ### D16. confirmation event 的隐私和字段闭集怎么定？
 
-**确认状态**：用户已于 2026-12-22 选择 A（事件严格去身份化）。
+**确认状态**：用户已于 2026-12-22 选择 A（事件严格去身份化）；随后 V2-R1 进一步明确：reason 采用机器脱敏 + 入库前用户预览确认，agent-mediated BEGIN/END 块也只是待审查 preview。V2-R2 确认 refs/tips 范围元数据口径维持原裁决；V2-R3 补充 `baseline_ambiguous` 为 merge/release 前授权的 v1 必填 boolean。
 
 **要确认什么**：结构化确认事件记录多少细节，特别是阻断路径是否记录 commit tips，reason 如何防回泄。
 
@@ -473,7 +474,7 @@ D5=A；D10 我要改成 B；D11/D12 暂不确定
 | 批次 | ID | 推荐 | 一句话理由 |
 |---|---|---|---|
 | 第一批 | D1 | A：roster 不免 baseline | 否则笔记本/台式机误配会漏掉 |
-| 第一批 | D4 | A：最近有效 push tip 作者集合 | 更保守、确定，待上游澄清 |
+| 第一批 | D4 | A：最近有效 push tip 作者集合（后被 V2-B1a 取代） | 历史记录；当前实施为 reflog-assisted local-author baseline |
 | 第一批 | D8 | A：JSONL 优先，AGENTS 仅迁移兼容 | roster 是易变实例数据，不应塞进稳定入口 |
 | 第一批 | D9 | A：不增加本机自述身份层 | 它不能证明物理设备，只会制造虚假安全感 |
 | 第二批 | D5 | A：严格根级 JSON 配置 + legacy fallback | 防止拼写错误和多权威静默放宽 |
@@ -488,13 +489,13 @@ D5=A；D10 我要改成 B；D11/D12 暂不确定
 | 第三批 | D16 | A：事件严格去身份化 | 防回泄优先于审计细节 |
 | 第三批 | D6 | A：0.x + 版本单一来源 | 不提前宣称 conformance |
 
-全部 15 项均已按推荐项 A 确认。这冻结的是用户可见语义和边界；具体 schema artifact 仍需接口冻结 slice 评审。后续实现和复审应把本文作为边界例子对照表；若上游澄清或实现评审要求偏离任一 A，需要先给出最小设计 diff 并重新确认。
+全部 15 项均已按推荐项 A 确认；但 D4 已被 V2-B1a 取代，D11/D13 已由 V2-P1/V2-C1 细化，D16 已由 V2-R1/R2/R3 细化。后续实现和复审应把本文作为历史边界例子对照表，并以最新决策链为实施依据；若未来协同或实现评审要求偏离最新口径，需要先给出最小设计 diff 并重新确认。
 
 ## 6. 确认后的文档处理
 
 15 项细部决策均已确认，agent 应：
 
 1. 把每项选择写回 CR-0001 §12 决策状态和决策记录；
-2. 后续若上游澄清或实现评审要求偏离任一已确认项，先给出最小设计 diff，再要求二次确认；
+2. 后续若上游协同、consumer 集成或实现评审要求偏离最新决策链，先给出最小设计 diff，再要求二次确认；
 3. 只有在用户另行明确授权后，才请求进入接口冻结 slice 或实现 slice；
 4. 仍不自动 push、merge、评论 issue 或修改其他仓库。

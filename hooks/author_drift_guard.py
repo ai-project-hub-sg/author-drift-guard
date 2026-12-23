@@ -100,6 +100,24 @@ class PushUpdate:
 
 
 @dataclass
+class ReflogEntry:
+    index: int
+    timestamp: int
+    oldsha: str
+    newsha: str
+    writer: Optional[str]
+    message: str
+
+
+@dataclass
+class BaselineResult:
+    available: bool
+    authors: Set[str]
+    ambiguous: bool = False
+    reason: str = ""
+
+
+@dataclass
 class ScanResult:
     updates: List[PushUpdate]
     refs: List[str]
@@ -118,6 +136,7 @@ class ScanResult:
     notices: List[str]
     scan_warnings: List[str]
     degraded_stale_view: bool = False
+    baseline_ambiguous: bool = False
 
 
 class DuplicateKeyError(ValueError):
@@ -145,6 +164,8 @@ def configure_stdio() -> None:
 
 def run_git(repo: Path, args: Sequence[str], allow_failure: bool = False) -> subprocess.CompletedProcess:
     cmd = ["git"] + list(args)
+    env = os.environ.copy()
+    env["GIT_NO_LAZY_FETCH"] = "1"
     try:
         proc = subprocess.run(
             cmd,
@@ -152,6 +173,7 @@ def run_git(repo: Path, args: Sequence[str], allow_failure: bool = False) -> sub
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             check=False,
+            env=env,
         )
     except OSError as exc:
         raise RuntimeFailure("无法执行 git：%s" % exc)
@@ -324,6 +346,7 @@ def load_config_file(root: Path) -> ToolConfig:
     decision_log = data["decision_log"]
     validate_object_keys(decision_log, {"path", "section"}, {"path", "section"}, "decision_log")
     decision_path = validate_relative_path(decision_log["path"], "decision_log.path")
+    realpath_inside(root, decision_path)
     if not is_nonempty_string(decision_log["section"]):
         raise StructuralError("decision_log.section 必须是非空字符串")
 
@@ -392,7 +415,7 @@ class FileScan:
     outside_roster_lines: int = 0
 
 
-def constraint_regions(lines: List[str], relpath: str) -> Tuple[List[Tuple[int, str]], List[str], bool]:
+def constraint_regions(lines: List[str], relpath: str, include_legacy_blocks: bool = True) -> Tuple[List[Tuple[int, str]], List[str], bool]:
     begin_lines = [i for i, line in enumerate(lines, 1) if "CONSTRAINTS:BEGIN" in line]
     end_lines = [i for i, line in enumerate(lines, 1) if "CONSTRAINTS:END" in line]
     errors = []
@@ -417,7 +440,7 @@ def constraint_regions(lines: List[str], relpath: str) -> Tuple[List[Tuple[int, 
             errors.append("%s CONSTRAINTS:BEGIN 未闭合" % relpath)
 
     legacy_lines = []
-    for idx, line in enumerate(lines):
+    for idx, line in enumerate(lines if include_legacy_blocks else []):
         if "贡献者身份约定" not in line and "Author Identity Policy" not in line:
             continue
         start = idx
@@ -446,26 +469,43 @@ def unquote_line(line: str) -> str:
     return stripped
 
 
-def scan_identity_file(root: Path, relpath: str) -> FileScan:
+def scan_identity_file(root: Path, relpath: str, include_legacy_blocks: bool = True, parse_legacy_policy: bool = True, check_outside_roster_lines: bool = True) -> FileScan:
     result = FileScan(relpath=relpath, exists=False)
     path = root / relpath
+    if path.is_symlink():
+        result.exists = True
+        result.marker_errors.append("%s 是 symlink；为避免越出 worktree，约束扫描 fail-closed" % relpath)
+        return result
     if not path.exists():
         return result
     result.exists = True
     try:
-        raw = path.read_bytes().decode("utf-8-sig")
+        realpath_inside(root, relpath)
+    except StructuralError:
+        result.marker_errors.append("%s 解析后跳出仓库根；为避免读取 worktree 外文件，约束扫描 fail-closed" % relpath)
+        return result
+    try:
+        raw_bytes = path.read_bytes()
+    except Exception as exc:
+        result.marker_errors.append("%s 不可读：%s" % (relpath, exc))
+        return result
+    if b"\x00" in raw_bytes:
+        result.marker_errors.append("%s 含 NUL 字节，按二进制/不可安全解析文件 fail-closed" % relpath)
+        return result
+    try:
+        raw = raw_bytes.decode("utf-8-sig")
     except Exception as exc:
         result.marker_errors.append("%s 不可读或不是 UTF-8：%s" % (relpath, exc))
         return result
 
     lines = raw.splitlines()
-    regions, marker_errors, _ = constraint_regions(lines, relpath)
+    regions, marker_errors, _ = constraint_regions(lines, relpath, include_legacy_blocks=include_legacy_blocks)
     result.marker_errors.extend(marker_errors)
     region_line_numbers = {lineno for lineno, _ in regions}
 
     for lineno, raw_line in regions:
         content = unquote_line(raw_line).strip()
-        if "约定：" in content:
+        if parse_legacy_policy and "约定：" in content:
             after = strip_legacy_comment(content.split("约定：", 1)[1])
             if after in LEGACY_POLICIES:
                 result.policies.append(LEGACY_POLICIES[after])
@@ -483,10 +523,47 @@ def scan_identity_file(root: Path, relpath: str) -> FileScan:
         if EMAIL_TOKEN_RE.search(content):
             result.email_violations.append("%s:%d 约束区/legacy 身份块含 email 形 token" % (relpath, lineno))
 
-    for lineno, raw_line in enumerate(lines, 1):
-        if lineno not in region_line_numbers and "允许身份：" in raw_line:
-            result.outside_roster_lines += 1
+    if check_outside_roster_lines:
+        for lineno, raw_line in enumerate(lines, 1):
+            if lineno not in region_line_numbers and "允许身份：" in raw_line:
+                result.outside_roster_lines += 1
     return result
+
+
+def nul_separated_paths(data: bytes) -> List[str]:
+    return [item for item in text_of(data).split("\0") if item]
+
+
+def is_agents_file(relpath: str) -> bool:
+    return Path(relpath).name in ("AGENTS.md", "AGENTS.override.md")
+
+
+def tracked_agents_files(root: Path) -> List[str]:
+    proc = run_git(root, ["ls-files", "-z", "--", ":(glob)**/AGENTS.md", ":(glob)**/AGENTS.override.md"])
+    return nul_separated_paths(proc.stdout)
+
+
+def constraint_marker_files(root: Path) -> List[str]:
+    proc = run_git(
+        root,
+        ["grep", "-z", "-l", "-e", "CONSTRAINTS:BEGIN", "-e", "CONSTRAINTS:END", "--", "."],
+        allow_failure=True,
+    )
+    if proc.returncode != 0:
+        if proc.returncode == 1 and not text_of(proc.stderr).strip():
+            return []
+        raise RuntimeFailure("无法枚举 tracked CONSTRAINTS 标记文件：%s" % text_of(proc.stderr).strip())
+    return nul_separated_paths(proc.stdout)
+
+
+def identity_scan_files(root: Path, declared_legacy_path: Optional[str] = None) -> List[str]:
+    files = set(["AGENTS.md", "AGENTS.override.md"])
+    files.update(tracked_agents_files(root))
+    files.update(constraint_marker_files(root))
+    if declared_legacy_path:
+        files.add(declared_legacy_path)
+    preferred = ["AGENTS.md", "AGENTS.override.md"]
+    return [path for path in preferred if path in files] + sorted(files.difference(preferred))
 
 
 def parse_jsonl_roster(path: Path, relpath: str) -> Roster:
@@ -573,13 +650,21 @@ def validate_repo_local_config(root: Path, config: ToolConfig) -> List[str]:
 
 def load_roster_and_validate(root: Path, config: ToolConfig) -> Tuple[Roster, List[str]]:
     notices = []
-    files = ["AGENTS.md", "AGENTS.override.md"]
+    declared_legacy_path = None
     if config.mode == "config" and config.roster_format == "agents-md-legacy-lines" and config.roster_path:
-        if config.roster_path not in files:
-            files.append(config.roster_path)
+        declared_legacy_path = config.roster_path
+    files = identity_scan_files(root, declared_legacy_path)
     scans = {}
     for relpath in files:
-        scans[relpath] = scan_identity_file(root, relpath)
+        agents_file = is_agents_file(relpath)
+        declared_legacy = bool(declared_legacy_path and relpath == declared_legacy_path)
+        scans[relpath] = scan_identity_file(
+            root,
+            relpath,
+            include_legacy_blocks=agents_file or declared_legacy,
+            parse_legacy_policy=relpath in ("AGENTS.md", "AGENTS.override.md"),
+            check_outside_roster_lines=agents_file or declared_legacy,
+        )
 
     errors = []
     for scan in scans.values():
@@ -772,6 +857,29 @@ def default_tracking_ref(remote_name: str, remote_ref: str) -> Optional[str]:
     return "refs/remotes/%s/%s" % (remote_name, branch)
 
 
+def remote_branch_view_supported(root: Path, remote_name: Optional[str]) -> bool:
+    if not remote_name:
+        return True
+    proc = run_git(root, ["config", "--get-all", "remote.%s.fetch" % remote_name], allow_failure=True)
+    if proc.returncode != 0:
+        return False
+    expected = "refs/heads/*:refs/remotes/%s/*" % remote_name
+    values = [line.strip().lstrip("+") for line in text_of(proc.stdout).splitlines() if line.strip()]
+    return expected in values
+
+
+def remote_push_url_matches_fetch(root: Path, remote_name: Optional[str]) -> bool:
+    if not remote_name:
+        return True
+    fetch_proc = run_git(root, ["config", "--get-all", "remote.%s.url" % remote_name], allow_failure=True)
+    push_proc = run_git(root, ["config", "--get-all", "remote.%s.pushurl" % remote_name], allow_failure=True)
+    fetch_urls = [line.strip() for line in text_of(fetch_proc.stdout).splitlines() if line.strip()]
+    push_urls = [line.strip() for line in text_of(push_proc.stdout).splitlines() if line.strip()]
+    if not push_urls:
+        return True
+    return len(fetch_urls) == 1 and len(push_urls) == 1 and urls_match(fetch_urls[0], push_urls[0])
+
+
 def remote_tracking_view_mismatch(root: Path, remote_name: Optional[str], updates: List[PushUpdate]) -> bool:
     if not remote_name:
         return False
@@ -832,81 +940,176 @@ def get_current_identity(root: Path) -> Optional[str]:
     return "%s <%s>" % (values[0], values[1])
 
 
-def reflog_entries(logfile: Path) -> List[Tuple[int, int, str]]:
+def normalized_identity(value: str) -> Optional[str]:
+    match = re.match(r"^(.+?)\s*<([^<>\s]+@[^<>\s]+)>$", value.strip())
+    if not match:
+        return None
+    name = match.group(1).strip()
+    email = match.group(2).strip()
+    if not name or not EMAIL_SHAPE_RE.match(email):
+        return None
+    return "%s <%s>" % (name, email)
+
+
+def reflog_entries(logfile: Path) -> Tuple[List[ReflogEntry], bool]:
     if not logfile.exists():
-        return []
+        return [], False
     entries = []
+    uncertain = False
     try:
         lines = logfile.read_bytes().decode("utf-8", "surrogateescape").splitlines()
     except Exception:
-        return []
-    pattern = re.compile(r"^((?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64}))\s+((?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64}))\s+.*\s([0-9]{9,})\s+[+-][0-9]{4}$")
+        return [], True
+    pattern = re.compile(
+        r"^((?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64}))\s+"
+        r"((?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64}))\s+"
+        r"(.+?)\s+([0-9]{9,})\s+[+-][0-9]{4}$"
+    )
     for index, line in enumerate(lines):
+        if not line.strip():
+            uncertain = True
+            continue
         if "\t" not in line:
+            uncertain = True
             continue
         left, message = line.split("\t", 1)
-        if message.strip() != "update by push":
-            continue
         match = pattern.match(left.strip())
         if not match:
+            uncertain = True
             continue
-        newsha = match.group(2).lower()
-        timestamp = int(match.group(3))
-        entries.append((timestamp, index, newsha))
-    return entries
+        entries.append(
+            ReflogEntry(
+                index=index,
+                timestamp=int(match.group(4)),
+                oldsha=match.group(1).lower(),
+                newsha=match.group(2).lower(),
+                writer=normalized_identity(match.group(3)),
+                message=message.strip(),
+            )
+        )
+    return entries, uncertain
 
 
-def commit_author(root: Path, oid: str) -> Optional[str]:
-    commit = peel_to_commit(root, oid)
-    if commit is None:
+def peel_to_commit_or_none(root: Path, oid: str) -> Optional[str]:
+    try:
+        return peel_to_commit(root, oid)
+    except GuardError:
         return None
-    proc = run_git(root, ["log", "-1", "--format=%an <%ae>", commit], allow_failure=True)
+
+
+def introduced_authors(root: Path, positive: List[str], negative: List[str]) -> Tuple[Optional[Set[str]], bool]:
+    positive = sorted(set(positive))
+    negative = sorted(set(negative))
+    if not positive:
+        return set(), False
+    args = ["log", "--format=%an <%ae>"] + positive
+    if negative:
+        args += ["--not"] + negative
+    proc = run_git(root, args, allow_failure=True)
     if proc.returncode != 0:
-        return None
-    value = text_of(proc.stdout).strip()
-    return value or None
+        return None, True
+    return set(line for line in text_of(proc.stdout).splitlines() if line.strip()), False
 
 
-def compute_baseline(root: Path, common_dir: Path, remote_name: Optional[str]) -> Tuple[bool, Set[str]]:
+def compute_baseline(root: Path, common_dir: Path, remote_name: Optional[str]) -> BaselineResult:
     if not remote_name:
-        return False, set()
+        return BaselineResult(False, set())
     refs_output = git_text(root, ["for-each-ref", "--format=%(refname)", "refs/remotes/%s/" % remote_name])
-    all_entries = []
-    for ref in [line.strip() for line in refs_output.splitlines() if line.strip()]:
+    refs = [line.strip() for line in refs_output.splitlines() if line.strip()]
+    entries_by_ref = {}
+    push_entries = []
+    reflog_uncertain = False
+    missing_reflog = False
+    for ref in refs:
         logfile = common_dir / "logs" / ref
-        for timestamp, index, newsha in reflog_entries(logfile):
-            all_entries.append((timestamp, index, ref, newsha))
-    if not all_entries:
-        return False, set()
+        if not logfile.exists():
+            missing_reflog = True
+        entries, uncertain = reflog_entries(logfile)
+        reflog_uncertain = reflog_uncertain or uncertain
+        if any(later.timestamp < earlier.timestamp for earlier, later in zip(entries, entries[1:])):
+            reflog_uncertain = True
+        entries_by_ref[ref] = entries
+        for entry in entries:
+            if entry.message == "update by push":
+                push_entries.append((ref, entry))
+    if reflog_uncertain:
+        return BaselineResult(False, set(), True, "remote-tracking reflog 存在不可解析行、读取失败或时间戳倒退")
+    if push_entries and missing_reflog:
+        return BaselineResult(False, set(), True, "部分 remote-tracking ref 缺少 reflog，无法可靠重建 push 前视图")
+    if not push_entries:
+        return BaselineResult(False, set())
 
-    by_timestamp = {}  # type: Dict[int, List[Tuple[int, str, str]]]
-    for timestamp, index, ref, newsha in all_entries:
-        by_timestamp.setdefault(timestamp, []).append((index, ref, newsha))
+    by_timestamp = {}  # type: Dict[int, List[Tuple[str, ReflogEntry]]]
+    for ref, entry in push_entries:
+        by_timestamp.setdefault(entry.timestamp, []).append((ref, entry))
 
     for timestamp in sorted(by_timestamp.keys(), reverse=True):
-        # If a ref has multiple entries in the same timestamp group, use the later file line.
         latest_by_ref = {}
-        for index, ref, newsha in by_timestamp[timestamp]:
-            if ref not in latest_by_ref or index > latest_by_ref[ref][0]:
-                latest_by_ref[ref] = (index, newsha)
-        authors = set()
-        for _, newsha in latest_by_ref.values():
-            if is_zero_oid(newsha):
-                continue
-            try:
-                author = commit_author(root, newsha)
-            except GuardError:
-                author = None
-            if author:
-                authors.add(author)
-        if authors:
-            return True, authors
-    return False, set()
+        for ref, entry in by_timestamp[timestamp]:
+            if ref not in latest_by_ref or entry.index > latest_by_ref[ref].index:
+                latest_by_ref[ref] = entry
+        if len(latest_by_ref) != len(by_timestamp[timestamp]):
+            return BaselineResult(False, set(), True, "同一 ref 在同一 reflog 秒内有多个 push 条目，无法确定 push 组边界")
 
+        positive = []
+        invalid_tip = False
+        for entry in latest_by_ref.values():
+            if is_zero_oid(entry.newsha):
+                continue
+            commit = peel_to_commit_or_none(root, entry.newsha)
+            if commit is None:
+                invalid_tip = True
+                break
+            positive.append(commit)
+        if invalid_tip or not positive:
+            continue
+
+        negative = []
+        state_uncertain = False
+        for ref in sorted(set(entries_by_ref) | set(latest_by_ref)):
+            if ref in latest_by_ref:
+                pre_sha = latest_by_ref[ref].oldsha
+            else:
+                prior_entries = [entry for entry in entries_by_ref.get(ref, []) if entry.timestamp < timestamp]
+                if prior_entries:
+                    prior = max(prior_entries, key=lambda entry: (entry.timestamp, entry.index))
+                    pre_sha = prior.newsha
+                else:
+                    pre_sha = None
+                same_timestamp_entries = [entry for entry in entries_by_ref.get(ref, []) if entry.timestamp == timestamp]
+                if same_timestamp_entries:
+                    state_uncertain = True
+            if pre_sha and not is_zero_oid(pre_sha):
+                commit = peel_to_commit_or_none(root, pre_sha)
+                if commit is None:
+                    state_uncertain = True
+                else:
+                    negative.append(commit)
+
+        authors, query_uncertain = introduced_authors(root, positive, negative)
+        if authors is None:
+            return BaselineResult(False, set(), True, "无法重建上次 push 新引入提交集合")
+        if not authors:
+            continue
+        if state_uncertain or query_uncertain:
+            return BaselineResult(False, set(), True, "无法可靠重建上次 push 前的 remote-tracking 视图")
+
+        writers = set(entry.writer for entry in latest_by_ref.values())
+        if len(writers) != 1 or None in writers:
+            return BaselineResult(False, set(), True, "上次 push 的 reflog writer 缺失或不止一个")
+        writer = next(iter(writers))
+        if writer in authors:
+            return BaselineResult(True, {writer})
+        return BaselineResult(False, set(), True, "上次 push 新引入作者中没有与本地 reflog writer 精确匹配的 author")
+    return BaselineResult(False, set())
 
 def evaluate(root: Path, common_dir: Path, remote_arg: str, url_arg: str, input_text: str) -> ScanResult:
     updates = parse_push_updates(input_text)
     hash_length = object_hash_length(root)
+    for update in updates:
+        for label, oid in (("local", update.local_sha), ("remote", update.remote_sha)):
+            if len(oid) != hash_length:
+                raise RuntimeFailure("pre-push stdin %s object id 长度与仓库对象格式不匹配" % label)
     active_updates = [u for u in updates if not is_zero_oid_for_length(u.local_sha, hash_length)]
     if not active_updates:
         # deletion-only or empty input: exit before any config/structure checks.
@@ -915,35 +1118,45 @@ def evaluate(root: Path, common_dir: Path, remote_arg: str, url_arg: str, input_
     config = load_config_file(root)
     roster, notices = load_roster_and_validate(root, config)
     notices.extend(validate_repo_local_config(root, config))
+    if config.policy != "ask_each_time":
+        notices.append("提示：policy=%s 是 legacy/non-conforming migration mode；conforming 配置必须使用 ask_each_time。" % config.policy)
 
     remote_name, degraded_url_push = resolve_remote(root, remote_arg, url_arg)
     tips, refs, event_tips = collect_commit_tips(root, active_updates)
-    stale_view = remote_tracking_view_mismatch(root, remote_name, active_updates)
+    unsupported_refspec = not remote_branch_view_supported(root, remote_name)
+    push_url_mismatch = not remote_push_url_matches_fetch(root, remote_name)
+    stale_view = unsupported_refspec or push_url_mismatch or remote_tracking_view_mismatch(root, remote_name, active_updates)
     for update in active_updates:
         if is_zero_oid_for_length(update.remote_sha, hash_length):
             continue
         exists = run_git(root, ["cat-file", "-e", update.remote_sha], allow_failure=True)
         if exists.returncode != 0:
             stale_view = True
-    authors = scan_authors(root, tips, remote_name)
+    authors = scan_authors(root, tips, None if stale_view else remote_name)
     current_identity = get_current_identity(root)
 
-    baseline_available, baseline_authors = compute_baseline(root, common_dir, remote_name)
+    baseline = compute_baseline(root, common_dir, remote_name)
     outside = []
     mismatch = []
     for author in sorted(authors.keys()):
         in_legal = True if config.policy == "allow_any" else (author == current_identity or roster.contains(author))
         if not in_legal:
             outside.append(author)
-        if baseline_available and author not in baseline_authors:
+        if baseline.available and author not in baseline.authors:
             mismatch.append(author)
 
     scan_warnings = []
     if degraded_url_push:
         scan_warnings.append("push 目标无法映射到 configured remote；已降级为无 baseline + 全量扫描。")
-    if stale_view:
-        scan_warnings.append("本地 remote-tracking/远端旧值视图不完整；已按 stale view 降级为一次人为确认。")
-    if not baseline_available:
+    if push_url_mismatch:
+        scan_warnings.append("目标 remote 的 push URL 与 fetch URL 无法证明指向同一目标；已不信任 remote-tracking negative refs，按全量扫描降级为一次人为确认。")
+    if unsupported_refspec:
+        scan_warnings.append("目标 remote 缺少标准 branch tracking refspec；无法可靠使用 remote-tracking view，已按全量扫描降级为一次人为确认。")
+    elif stale_view and not push_url_mismatch:
+        scan_warnings.append("本地 remote-tracking/远端旧值视图不完整；已不信任 remote-tracking negative refs，按全量扫描降级为一次人为确认。")
+    if baseline.ambiguous:
+        scan_warnings.append("无法可靠确定上次本机 push 的 local-author baseline（%s）；已降级为一次人为确认。" % baseline.reason)
+    elif not baseline.available:
         scan_warnings.append("提示：无可用 last-push baseline；仅执行名单门，baseline 门本次不可用。")
 
     all_input_refs = []
@@ -960,8 +1173,8 @@ def evaluate(root: Path, common_dir: Path, remote_arg: str, url_arg: str, input_
         authors=authors,
         remote_name=remote_name,
         degraded_url_push=degraded_url_push,
-        baseline_available=baseline_available,
-        baseline_authors=baseline_authors,
+        baseline_available=baseline.available,
+        baseline_authors=baseline.authors,
         outside_roster=outside,
         baseline_mismatch=mismatch,
         legal_identity=current_identity,
@@ -970,6 +1183,7 @@ def evaluate(root: Path, common_dir: Path, remote_arg: str, url_arg: str, input_
         notices=notices,
         scan_warnings=scan_warnings,
         degraded_stale_view=stale_view,
+        baseline_ambiguous=baseline.ambiguous,
     )
 
 
@@ -1018,8 +1232,8 @@ def sanitize_reason(reason: str, identities: Iterable[str]) -> Tuple[str, bool]:
 def make_event(result: ScanResult, mechanism: Mechanism, disposition: str, reason: str, reason_sanitized: bool, confirmation_source: str = "interactive-tty") -> dict:
     if confirmation_source not in ("interactive-tty", "agent-mediated", "test-env"):
         raise RuntimeFailure("未知 confirmation_source：%s" % confirmation_source)
-    flagged = sorted(set(result.outside_roster) | set(result.baseline_mismatch))
-    reason, resanitized = sanitize_reason(reason, flagged)
+    scanned_authors = sorted(result.authors.keys())
+    reason, resanitized = sanitize_reason(reason, scanned_authors)
     reason_sanitized = bool(reason_sanitized or resanitized)
     commit_scope = {
         "new_commit_count": result.commit_count,
@@ -1043,6 +1257,7 @@ def make_event(result: ScanResult, mechanism: Mechanism, disposition: str, reaso
             "baseline_mismatch": len(result.baseline_mismatch),
         },
         "baseline_available": result.baseline_available,
+        "baseline_ambiguous": result.baseline_ambiguous,
         "disposition": disposition,
         "reason": reason,
         "reason_sanitized": reason_sanitized,
@@ -1056,60 +1271,141 @@ def emit_event(event: dict) -> None:
     print_err(EVENT_END)
 
 
-def open_tty():
-    for candidate in ("/dev/tty", "CON:"):
+class SplitTTY:
+    def __init__(self, reader, writer) -> None:
+        self.reader = reader
+        self.writer = writer
+
+    def write(self, value: str) -> None:
+        self.writer.write(value)
+
+    def flush(self) -> None:
+        self.writer.flush()
+
+    def readline(self) -> str:
+        return self.reader.readline()
+
+    def close(self) -> None:
+        for stream in (self.reader, self.writer):
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+
+def open_split_tty(input_path: str, output_path: str):
+    reader = None
+    writer = None
+    try:
+        reader = open(input_path, "r", encoding="utf-8", errors="replace")
+        writer = open(output_path, "w", encoding="utf-8", errors="replace")
+        return SplitTTY(reader, writer)
+    except Exception:
+        for stream in (reader, writer):
+            if stream is not None:
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+        return None
+
+
+def windows_stdio_isatty() -> bool:
+    for stream in (sys.stdout, sys.stderr):
         try:
-            return open(candidate, "r+", encoding="utf-8", errors="replace", buffering=1)
+            if stream.isatty():
+                return True
         except Exception:
             continue
-    return None
+    return False
 
 
-def print_human_panel(result: ScanResult) -> None:
-    print_err("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    print_err("author-drift-guard：本次 push 需要人为确认")
+def open_tty():
+    if os.name == "nt":
+        if not windows_stdio_isatty():
+            return None
+        return open_split_tty("CONIN$", "CONOUT$")
+    return open_split_tty("/dev/tty", "/dev/tty")
+
+
+def print_human_panel(result: ScanResult, writer=None) -> None:
+    def emit(line: str) -> None:
+        if writer is None:
+            print_err(line)
+        else:
+            writer.write(line + "\n")
+
+    emit("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    emit("author-drift-guard：本次 push 需要人为确认")
     if result.outside_roster:
-        print_err("名单门命中（不在当前 git config ∪ roster 的合法集合内）：")
-        for author in result.outside_roster:
-            print_err("  %s — %d 个提交" % (author, result.authors[author]))
+        emit("名单门命中：以下扫描作者中带有 [名单门] 标记者不在当前 git config ∪ roster 的合法集合内。")
     if result.baseline_mismatch:
-        print_err("baseline 门命中（与本机上次有效 push tip 作者集合不一致）：")
-        for author in result.baseline_mismatch:
-            print_err("  %s — %d 个提交" % (author, result.authors[author]))
+        emit("baseline 门命中：以下扫描作者中带有 [baseline 门] 标记者与本机上次有效 push 的 local-author baseline 不一致。")
+    if result.baseline_ambiguous:
+        emit("baseline 证据不确定：无法可靠判断上次本机 push 的 local-author baseline，本次需人为确认。")
+    if result.degraded_url_push or result.degraded_stale_view:
+        emit("扫描视图已降级：以下作者是保守扫描集，可能包含并非本次新引入的历史作者。")
+    emit("本次扫描作者（仅终端人工判断）：")
+    for author in sorted(result.authors):
+        markers = []
+        if author in result.outside_roster:
+            markers.append("名单门")
+        if author in result.baseline_mismatch:
+            markers.append("baseline 门")
+        suffix = " [%s]" % " / ".join(markers) if markers else ""
+        emit("  %s — %d 个提交%s" % (author, result.authors[author], suffix))
     if result.legal_identity:
-        print_err("当前 git config 身份：%s" % result.legal_identity)
+        emit("当前 git config 身份：%s" % result.legal_identity)
     else:
-        print_err("当前 git config 未形成完整 user.name/user.email 身份。")
+        emit("当前 git config 未形成完整 user.name/user.email 身份。")
+    if result.config.decision_log_path and result.config.decision_log_section:
+        emit("confirmation event 目标配置（不自动写入）：%s / %s" % (result.config.decision_log_path, result.config.decision_log_section))
     if result.baseline_available:
-        print_err("本机上次有效 push tip 作者集合：")
+        emit("本机上次有效 push 的 local-author baseline：")
         for author in sorted(result.baseline_authors):
-            print_err("  %s" % author)
+            emit("  %s" % author)
     for warning in result.scan_warnings:
-        print_err(warning)
-    print_err("注意：以下是终端人工判断信息，不要原样复制进 decision_log；结构化事件会自动去身份化。")
-    print_err("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        emit(warning)
+    emit("注意：以上是终端人工判断信息，不要原样复制进 decision_log；结构化事件会自动去身份化。")
+    emit("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+
+
+def read_tty_line(tty, eof_message: str) -> str:
+    raw = tty.readline()
+    if raw == "":
+        raise RuntimeFailure(eof_message)
+    return raw.strip()
 
 
 def confirm_interactively(result: ScanResult) -> Tuple[str, str, bool]:
     tty = open_tty()
     if tty is None:
         raise RuntimeFailure("当前无 tty，无法进行人为确认；已按 fail-closed 阻断 push")
-    print_human_panel(result)
-    flagged = sorted(set(result.outside_roster) | set(result.baseline_mismatch))
+    print_human_panel(result, tty)
+    flagged = sorted(result.authors.keys())
     try:
         while True:
             tty.write("请选择处置：1=放行并留痕 2=加入 roster 后放行 3=统一改写后重推 4=本次不推：")
-            choice = tty.readline().strip()
+            tty.flush()
+            choice = read_tty_line(tty, "tty 输入结束，无法完成人为确认；已按 fail-closed 阻断 push")
             if choice in DISPOSITIONS:
                 break
             tty.write("请输入 1/2/3/4。\n")
         while True:
             tty.write("请输入非空理由（将写入去身份化 confirmation event）：")
-            reason = tty.readline().strip()
-            if reason:
-                sanitized, changed = sanitize_reason(reason, flagged)
+            tty.flush()
+            reason = read_tty_line(tty, "tty 输入结束，无法完成理由确认；已按 fail-closed 阻断 push")
+            if not reason:
+                tty.write("理由不能为空。\n")
+                continue
+            sanitized, changed = sanitize_reason(reason, flagged)
+            tty.write("将写入 event 的脱敏理由：%s\n" % sanitized)
+            tty.write("请确认该文本不含身份细节且可以入库。输入 y 确认，其他输入重新填写：")
+            tty.flush()
+            approval = read_tty_line(tty, "tty 输入结束，无法完成入库文本预览确认；已按 fail-closed 阻断 push").lower()
+            if approval in ("y", "yes"):
                 return DISPOSITIONS[choice], sanitized, changed
-            tty.write("理由不能为空。\n")
+            tty.write("已放弃该理由，请重新填写。\n")
     finally:
         try:
             tty.close()
@@ -1119,13 +1415,14 @@ def confirm_interactively(result: ScanResult) -> Tuple[str, str, bool]:
 
 def print_scan_json(result: ScanResult) -> None:
     payload = {
-        "status": "confirmation-required" if (result.outside_roster or result.baseline_mismatch or ((result.degraded_url_push or result.degraded_stale_view) and result.commit_count)) else "clean",
+        "status": "confirmation-required" if result_needs_confirmation(result) else "clean",
         "mode": result.config.mode,
         "policy": result.config.policy,
         "remote": {"name": result.remote_name} if result.remote_name else {},
         "commit_count": result.commit_count,
         "refs": result.refs,
         "baseline_available": result.baseline_available,
+        "baseline_ambiguous": result.baseline_ambiguous,
         "finding_counts": {
             "outside_roster": len(result.outside_roster),
             "baseline_mismatch": len(result.baseline_mismatch),
@@ -1157,7 +1454,7 @@ def evaluate_from_cli(args) -> ScanResult:
 
 
 def result_needs_confirmation(result: ScanResult) -> bool:
-    return bool(result.outside_roster or result.baseline_mismatch or ((result.degraded_url_push or result.degraded_stale_view) and result.commit_count))
+    return bool(result.outside_roster or result.baseline_mismatch or (result.baseline_ambiguous and result.commit_count) or ((result.degraded_url_push or result.degraded_stale_view) and result.commit_count))
 
 
 def command_scan(args) -> int:
@@ -1187,13 +1484,16 @@ def command_confirm(args) -> int:
         print_err("扫描结果为 clean，无 confirmation event 可生成")
         return 2
 
-    flagged = sorted(set(result.outside_roster) | set(result.baseline_mismatch))
+    flagged = sorted(result.authors.keys())
     reason, changed = sanitize_reason(args.reason.strip(), flagged)
     if not reason.strip():
         print_err("reason 脱敏后为空；请改写理由")
         return 64
     mechanism = load_mechanism()
     event = make_event(result, mechanism, args.disposition, reason, changed, confirmation_source="agent-mediated")
+    print_err("提示：以下事件只是待审查的去身份化 preview；确认不含身份细节后，才能按项目授权落入 decision_log。")
+    if result.config.decision_log_path and result.config.decision_log_section:
+        print_err("目标配置：%s / %s" % (result.config.decision_log_path, result.config.decision_log_section))
     emit_event(event)
     return 0
 
@@ -1247,6 +1547,9 @@ def main(argv: Sequence[str]) -> int:
     if len(argv) >= 2 and argv[1] == "--version":
         return print_version()
     if len(argv) < 2 or argv[1] not in ("check", "scan", "confirm"):
+        print_err(usage())
+        return 64
+    if argv[1] in ("check", "scan") and len(argv) != 4:
         print_err(usage())
         return 64
     if argv[1] == "confirm" and len(argv) != 6:

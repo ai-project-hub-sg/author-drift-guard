@@ -2,7 +2,7 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 细部语义已批准 / 接口冻结与开发已授权 / schema 接口待冻结 / 上游澄清项仍存在 |
+| 状态 | 细部语义已批准 / 接口冻结与开发已授权 / 独立 v2 裁决已完成 / 实现候选待用户最终复审 |
 | 日期 | 2026-12-22（初稿 2026-12-19） |
 | 来源 issue | [author-drift-guard#3](https://github.com/ai-project-hub-sg/author-drift-guard/issues/3)（normative 需求）；[author-drift-guard#4](https://github.com/ai-project-hub-sg/author-drift-guard/issues/4)（推进路线） |
 | 取代/关联 | #1 已被 #3 取代；PR #2 是 §6.1/6.2 方向的 partial/reference 实现；dispatcher/versioned installer 拆为 [CR-0002](CR-0002-deployment-reliability.md) |
@@ -15,15 +15,15 @@
 
 ## 0. 一分钟速览
 
-本 CR 目标：把 `author-drift-guard` 改造成 `git-identity-governance` v1.0.0 §6 的候选合规实现（最终认可属协议侧评审）。
+本 CR 目标：把 `author-drift-guard` 改造成 `git-identity-governance` v1.0.0 §6 的候选合规 mechanism implementation。本轮按用户独立裁决评价是否满足 v2；协议侧协同或上游认可不是当前 blocker，未来分歧另开 issue/CR。
 
 阅读提示：本节略超默认 3 分钟预算，因为身份模型边界、已完成细部裁决和剩余授权门必须同屏；只想判断能否实施，读最后一段和 §12。
 
 用户已拍板的高层路线：接受 issue #4 独立推进；采用 Python 3 标准库核心 + 薄 shell shim，Python 缺失必须 fail-closed；PR #2 不原样合并，只作 partial/reference；dispatcher/versioned installer 拆入 CR-0002，installer 危险删除/覆盖先做窄范围 hotfix。
 
-细部审核进度：15 个细部决策点已全部按推荐 A 裁决；这冻结的是用户可见语义和边界，不等于每个 schema 字段名已经最终冻结。
+细部审核进度：15 个细部决策点已全部按推荐 A 裁决；后续 [v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md) 已取代/细化 D4、D11、D13、D16。接口 artifact 已形成 freeze 候选；当前剩余门禁是用户对新版实现与证据的最终复审。
 
-核心口径：roster 内身份不免 baseline；baseline 取最近有效 push tip 作者集合；roster 推荐 JSONL 且 `AGENTS.md` 仅 legacy/迁移兼容；不增加“本机自述身份”检查层；严格配置/JSONL schema；保守扫描降级；当前 worktree 权威快照；事件严格去身份化；完整证据前只用 `0.x` / pre-conformance。工具核心仍是 git config + roster + baseline 的漂移检测，不能证明物理设备。细节见 §5，裁决状态见 §12。
+核心口径：roster 内身份不免 baseline；baseline 采用 reflog 辅助过滤的 local-author baseline；roster 推荐 JSONL 且 `AGENTS.md` 仅 legacy/迁移兼容；不增加“本机自述身份”检查层；严格配置/JSONL schema；扫描所有 tracked CONSTRAINTS 标记块；保守扫描降级；当前 worktree 权威快照；事件严格去身份化且 reason 入库前预览；完整证据前只用 `0.x` / candidate。工具核心仍是 git config + roster + baseline 的漂移检测，不能证明物理设备。细节见 §5，裁决状态见 §12。
 
 当前授权状态：CR-0002 边界已确认；push 当前分支/开 PR、冻结接口和开始开发已获授权。执行顺序是先冻结机制/config/roster/event 接口 artifact，再进入 Python 核心、薄 shim 与测试脚手架开发；CR-0002 Slice H 只可作为窄范围 installer 安全 hotfix，不混入完整 dispatcher/versioned installer。
 
@@ -56,7 +56,7 @@ profile 不指定实现技术路线；任何被映射到 `git-identity-governanc
 - `main` 仅包含双层守卫源码、安装脚本和说明文档；没有测试、CI、版本文件、mechanism descriptor、conformance 报告或结构化确认事件输出。
 - `main` 的 `hooks/pre-push` 仍是旧语义：新 ref 扫描该 ref 全部历史；合法身份只取当前 git config 与 `AGENTS.md` `允许身份：` 行；无 last-push baseline；无结构硬报错。
 - 本仓库 `.git/hooks/pre-push` 当前既不是 `main` 版本，也不是 PR #2 最终版本的字节形态，而是接近 PR #2 的旧 CRLF 快照；说明现有 hardlink/copy 安装模型无法可靠跟踪源仓库更新。
-- `docs/contract-v2-conformance-cr` 分支已在 2026-12-22 开发启动授权后 push 到 `origin`；PR 创建仍需可用 GitHub 账号认证，merge 未授权。
+- `docs/contract-v2-conformance-cr` 分支已在 2026-12-22 开发启动授权后 push 到 `origin`，PR #5 已创建；merge 未授权。
 
 ### 1.3 PR #2 的准确定位
 
@@ -108,7 +108,7 @@ PR #2 的“15/15 测试通过”也不能作为可靠证据：本机普通执�
 - 不在本 CR 实现 dispatcher、versioned payload、完整 installer 重设计；这些属于 CR-0002。
 - installer 安全 hotfix 是独立先行小修复，不改变本 CR 的核心语义范围。
 - 不要求或预设 `ai-signature-guard` 同轮修改。
-- 不修改 upstream profile/core 文本；若发现 spec 冲突，先反馈上游，不在实现中静默偏离。
+- 不修改 upstream profile/core 文本；若发现 spec 冲突或协同分歧，本项目按已批准独立裁决实现，并把上游/consumer 协调另开 issue/CR，不循环等待。
 - 不实现 consumer validation；coverage 生成仍归 `ai-project-discovery` 等 consumer。
 - 不承诺拦截 GitHub 网页端、其他机器、`--no-verify` 或删除/绕过 hook 的 push。
 - 不提供设备认证、作者认证或 server-side authorization；git config 与 author 字段只是自称，不能用本地 hook 证明物理设备。
@@ -124,7 +124,7 @@ PR #2 的“15/15 测试通过”也不能作为可靠证据：本机普通执�
 | §6.1 扫描新引入提交 | `git rev-list <tips> --not --remotes=<target-remote>` 语义；URL/path 降级规则 | 平台 merge、本地 merge、首发、多 ref、tag、push-by-URL/path、stale view 用例 |
 | §6.1 只查 author | 仅 `%an <%ae>` | committer 漂移不误报用例 |
 | §6.2 合法集合 = config ∪ roster | config/roster parser 统一产出合法集合；精确匹配规则 | legacy 与 JSONL roster、纯 email、未设置 config 用例 |
-| §6.2 last-push baseline | reflog `update by push` 还原最近有效 push tip 作者集合 | config drift、自愈、无 baseline、多 ref、tag-only、reflog 身份行误导用例 |
+| §6.2 last-push baseline | reflog `update by push` 尽力重建上次 push 新引入作者，并只保留与本地 reflog writer 精确匹配的 author；不确定则 ambiguous/confirmation | config drift、自愈、无 baseline、foreign-only cherry-pick、新分支历史排除、多 ref writer 冲突、tag-only 用例 |
 | §6.2 合法集合内漂移仍确认 | roster 不免 baseline；`allow_any` 也不免 baseline | roster 内身份切换确认、`allow_any` baseline 用例 |
 | §6.3 email token 结构硬报错 | 约束区扫描；legacy policy block 兼容扫描 | email 等于 config 也硬失败、scp 风格 URL、块外邮箱不误报用例 |
 | §6.3 repo-local 缺 local user.* 硬报错 | 配置模式声明 + `git config --local` 检查；legacy 模式跳过 | local/global/transition/per-commit-c/equivalent 用例 |
@@ -183,7 +183,7 @@ tests/
       "installers": ["install.ps1", "install.sh"]
     },
     "installed": {
-      "payload_dir": "<git-dir>/hooks/author-drift-guard/",
+      "payload_dir": "<git-dir>/hooks/",
       "entry": "<git-dir>/hooks/pre-push"
     }
   },
@@ -236,11 +236,11 @@ tests/
    - `per-commit-c`：跳过 repo-local 硬检查；本工具不逐 commit 验证 `-c` 是否真实使用，项目侧 decision_log/human review 负责证明机制选择；
    - `equivalent`：跳过 repo-local 硬检查；此时 `decision_ref` 必填并应指向等价机制的显式决策，缺失按配置结构错误处理；机制本身无法在 implementation 层机器证明等价性。
 2. `transition_state` 默认 `false`；只允许与 `repo-local-config` 组合。为 `true` 时跳过 repo-local 硬错误，但每次 push 输出迁移提示；与其他机制组合属于配置结构错误。
-3. `policy` 闭集：`allow_any` / `require_unify` / `ask_each_time`，默认 `ask_each_time`。
+3. `policy` 闭集：`allow_any` / `require_unify` / `ask_each_time`，默认 `ask_each_time`。只有 `ask_each_time` 是 conforming policy；`allow_any` 与 `require_unify` 保留为明确标注的 legacy/non-conforming migration modes。
    - `allow_any`：所有作者视为通过名单门，但 baseline 门和结构硬错误仍执行。
    - `require_unify`：结构检查和 baseline 门照常执行；名单门中，作者不在合法集合（当前 config ∪ roster）时按政策硬阻断，不提供“yes 放行”。该硬阻断不是人为确认，不输出 confirmation event。roster 内作者仍属合法集合；若其与 baseline 不一致，仍按 baseline 门提示并人为确认。该语义保留 legacy“允许身份可作为显式例外”的兼容行为；它只是更严格的名单门，不表示设备绑定、物理设备识别或作者认证。
    - `ask_each_time`：命中后暂停并由人选择四条处置之一。
-4. `roster` 可选但建议显式声明。配置模式新项目推荐 `identity-roster-jsonl-v1`；`agents-md-legacy-lines` 仅作 legacy/迁移兼容格式。`roster.format` 闭集为 `agents-md-legacy-lines` / `identity-roster-jsonl-v1`；未知 format 硬报错。`roster.path` 与 `decision_log.path` 必须是相对仓库根的 UTF-8 路径，不得为绝对路径或使用 `..` 跳出仓库。`agents-md-legacy-lines` 的 `path` 必须指向含 `允许身份：` 行的 AGENTS 文件，文件缺失或不可读时硬报错；只有该声明文件中的 roster 行有效。配置存在时，roster 只认配置声明的位置与格式；未声明 roster 时视为空 roster，此时 `AGENTS.md` / `AGENTS.override.md` 约束区或 legacy 约定块中出现 `允许身份：` 行按未声明 roster/多权威结构错误处理。
+4. `roster` 可选但建议显式声明。配置模式新项目推荐 `identity-roster-jsonl-v1`；`agents-md-legacy-lines` 仅作 legacy/迁移兼容格式。`roster.format` 闭集为 `agents-md-legacy-lines` / `identity-roster-jsonl-v1`；未知 format 硬报错。`roster.path` 与 `decision_log.path` 必须是相对仓库根的 UTF-8 路径，不得为绝对路径或使用 `..` 跳出仓库。`agents-md-legacy-lines` 的 `path` 必须指向含 `允许身份：` 行的 legacy 格式文件；它可以是 AGENTS 文件，也可以是迁移期显式声明的其他文档文件。文件缺失或不可读时硬报错；只有该声明文件中的 roster 行有效。配置存在时，roster 只认配置声明的位置与格式；未声明 roster 时视为空 roster，此时 AGENTS* 约束区/legacy 约定块或其他 tracked CONSTRAINTS 标记块中被识别出的 `允许身份：` 行按未声明 roster/多权威结构错误处理；普通正文示例不扫描、不纳入 roster。
 5. `decision_log` 在配置模式下必填，用于说明事件应落入的位置；本工具只输出事件与落库配方，不擅自修改目标项目 decision_log。
 6. `decision_ref` 可选，指向项目 decision_log 中机制选举/roster 权威的决策记录，支撑可追溯性。它不能机器证明自然语言决策与配置文件始终一致；若二者失步，hook 机械上按配置文件执行，项目治理层必须把失步视为待修正问题。
 7. 配置模式下，legacy `约定：` 行不再参与策略解析，只可作为人类说明；避免自然语言长句被误解析成旧三枚举。
@@ -309,11 +309,11 @@ tests/
 
 约束区识别规则：
 
-1. 有 `CONSTRAINTS:BEGIN/END` 标记：扫描所有标记区块；多个区块都扫描；未闭合、嵌套或标记结构不可判定时硬报错。
-2. 无标记的 legacy 仓库：仅扫描“贡献者身份约定 / Author Identity Policy”块引用块（从该标题行起连续 `>` 行至首个非引用行），不得扫描全文件。
-3. 无标记且无 legacy 约定块：视为无约束区，结构检查空过。
-4. `AGENTS.md` 与 `AGENTS.override.md` 都按同一规则扫描。
-5. 这是比 spec “CONSTRAINTS 区块”更宽的 legacy 兼容扩展，必须在文档中标注；唯一逃逸路径是把合法 email/URL 移出约束区，不设白名单或例外。
+1. `CONSTRAINTS:BEGIN/END` 是机器可发现标记：扫描所有 tracked worktree 文件中的标记区块；多个区块都扫描；未闭合、嵌套或标记结构不可判定时硬报错。普通文档正文、untracked 普通文档、无标记非 AGENTS 文件不扫。
+2. 无标记的 legacy 仓库：仅扫描 AGENTS* 兼容路径中的“贡献者身份约定 / Author Identity Policy”块引用块（从该标题行起连续 `>` 行至首个非引用行），不得扫描全文件。根 `AGENTS.md` / `AGENTS.override.md` 保留历史兼容；nested AGENTS 文件只有在 tracked 时才参与 roster/email hygiene。项目级 legacy policy 只由根 `AGENTS.md` / `AGENTS.override.md` 决定，nested 文件中的 policy 行不作为项目级权威。
+3. 配置声明 `agents-md-legacy-lines` 时，声明路径即使不是 AGENTS 文件也按 legacy roster 文件扫描；其他路径不继承该例外。
+4. 标记文件不可读、非 UTF-8、为 symlink、realpath 跳出 worktree 或二进制形态无法安全解析时 fail-closed；不得静默跳过。
+5. 无标记且无 legacy 约定块：视为无约束区，结构检查空过。legacy 无标记块兼容是比 spec “CONSTRAINTS 区块”更宽的迁移扩展，必须在文档中标注；唯一逃逸路径是把合法 email/URL 移出约束区，不设白名单或例外。
 
 email 形 token 采用保守检测：约束区文本中，去除常见包围标点后，任何匹配 `[^\s<>]+@[^\s<>]+` 的 token 都视为 email 形 token。`mailto:`、占位符、scp 风格 SSH URL（如 `git@github.com:org/repo`）在约束区内也会被命中；项目应移出约束区，不得豁免。
 
@@ -323,13 +323,13 @@ email 形 token 采用保守检测：约束区文本中，去除常见包围标�
 - `允许身份：email`
 - 行尾 `#` 注释可去除后再解析。
 
-非法 legacy roster 行（缺 email、多个 email、空值、无法识别形态）必须硬报错并给迁移指引。`允许身份：` 仅在约束区/legacy 约定块内生效；块外出现时不纳入 roster。legacy 模式下块外行只输出提示，避免把文档示例误当结构违规；配置模式下，块外行不纳入 roster，但约束区/legacy 块内的 roster 行仍按多权威或未声明 roster 规则硬报错。
+非法 legacy roster 行（缺 email、多个 email、空值、无法识别形态）必须硬报错并给迁移指引。`允许身份：` 仅在 CONSTRAINTS 标记块、AGENTS legacy 约定块或显式声明的 legacy roster 文件内生效；块外普通文档正文不扫描、不纳入 roster。legacy 模式下 AGENTS/声明文件的块外行只输出提示，避免把文档示例误当结构违规；配置模式下，块外行不纳入 roster，但标记块/legacy 块内的 roster 行仍按多权威或未声明 roster 规则硬报错。
 
 `AGENTS.override.md` 规则：
 
 - legacy 模式下，若 `AGENTS.md` 与 `AGENTS.override.md` 都含 roster 行，按多权威位置硬报错；
 - 只有一个文件含 roster 行时，该文件为 legacy roster 来源；
-- override 中恰有一条明确 policy 时优先于 base；override 无 policy 时使用 base；任一文件出现多个或冲突 policy 时硬报错；
+- override 中恰有一条明确 policy 时优先于 base；override 无 policy 时使用 base；根 base/override 任一文件出现多个或冲突 policy 时硬报错；nested 文件中的 policy 行不参与项目级优先级；
 - 配置模式下，若配置声明 JSONL roster，任何 AGENTS 文件中的 roster 行都构成多权威；若配置声明 `agents-md-legacy-lines`，只有被声明文件可以含 roster 行。
 
 ### 5.7 扫描触发与检查顺序
@@ -355,32 +355,37 @@ email 形 token 采用保守检测：约束区文本中，去除常见包围标�
 
 扫描规则：
 
-1. 删除 ref 的零值按“全零十六进制且长度匹配对象格式”判定，不硬编码 40 个零。
+1. pre-push stdin 中 local/remote object id 必须是小写十六进制且长度与仓库对象格式一致；非法、大写、wrong-length 或非零但缺失/损坏的对象都按 fail-closed 处理。删除 ref 的零值按“全零十六进制且长度匹配对象格式”判定，不硬编码 40 个零。
 2. 非 commit tip 对象（如 tag-of-blob/tree）本身不产生可扫描 commit；对象缺失、损坏或无法判断类型时不得当作无提交放行，必须 fail-closed 并给出明确错误。
 3. 新引入提交语义参照 `git rev-list <tips> --not --remotes=<target-remote>`。
 4. push by URL/path 时，先尝试与已配置 remote 的 fetch/push URL 匹配并映射为 remote 名；无法匹配时按无 baseline + 全量扫描降级为一次人为确认。
-5. 本地 remote-tracking view 陈旧导致远端已有提交看似新引入时，按规范降级为一次人为确认，方向安全。
-6. 首发、多 ref、`--all`、`--mirror`、强推、lightweight/annotated tag 都必须纳入测试。
+5. 本地 remote-tracking view 陈旧、stdin 远端旧值缺失或 ref 视图不一致时，不再信任 remote-tracking negative refs；按全量扫描降级为一次人为确认，避免 under-scan 静默绕过。
+6. 首发、多 ref 输入形态（覆盖 `--all` 类批量 push）、混合 update/delete 输入（覆盖 `--mirror` 类关键风险）、强推、lightweight/annotated tag 都必须纳入测试；pre-push 的权威输入是 stdin/ref 列表，不要求逐字枚举每个 git push CLI 旗标。
+7. 目标 remote 必须存在标准 branch tracking refspec（`refs/heads/*:refs/remotes/<remote>/*`，可带前导 `+`）；缺失或被替换时无法可靠解释 remote-tracking view，按一次人为确认降级。额外 fetch refspec（例如 PR refs）不妨碍，只要标准 branch mapping 仍存在。
+8. 配置 remote 名但 `pushurl` 与 fetch URL 无法证明指向同一目标时，remote-tracking view 不能可靠代表实际 push 目标，按 stale/degraded view 全量扫描并降级为一次人为确认；不同协议别名无法机器证明等价时也按不确定处理。
 
 ### 5.8 baseline 语义
 
-初版按严格、安全方向实现：
+baseline 按 [V2-B1a](../decisions/2026-12-22-v2-independent-conformance-decisions.md) 的 reflog 辅助 local-author 语义实现；它取代旧 D4“最近有效 push tip 作者集合”。
 
 1. roster 只回答“作者是否合法”，不免除 baseline 比对。
 2. 新引入作者与 baseline 不一致时，即使在合法集合内，也提示并要求人为确认。
 3. `allow_any` 只豁免名单门，不豁免 baseline 门和结构硬错误。
 4. 无 baseline 本身不构成阻断；若没有其他命中，输出 informational notice 后放行，不静默。该 notice 与名单门独立，首发名单外作者仍必须暂停确认。
-5. baseline 必须来自提交 author，不得误用 reflog 身份行。
-6. baseline 初版采用“最近一次有效 push 更新的 remote-tracking ref tip 提交作者集合”：
+5. baseline 必须来自 commit author；reflog writer **不得直接作为 baseline author**。writer 只是本地过滤证据，用来判断哪个新引入 author 可能代表上次本机行为身份。
+6. baseline 算法：
    - 在 `refs/remotes/<target-remote>/` 下查找 `update by push` reflog；
-   - 以最新时间戳组为候选，收集该组所有被更新 ref 的 new tip；
-   - 跳过删除产生的零值、不可解析对象和非 commit tip；
-   - 若该组无有效 commit tip，则继续向更早的 push 组回退；
-   - 对每个新引入作者独立判断：该作者等于集合中任一 baseline author 时，该作者 baseline 一致；否则该作者 baseline 不一致；
+   - 以最新时间戳组为候选；git 无 push transaction id，同一秒条目只能按一个保守组处理；
+   - 对被更新 ref 使用 reflog oldsha，对未更新 ref 尽力用该时间戳之前的 reflog 状态，重建 push 前 remote-tracking view；
+   - 用该视图计算上次 push 新引入提交的作者集合，而不是只看 new tip；
+   - 若该组所有 reflog writer 精确一致，只把与 writer 精确匹配的 commit author 写入 baseline；通常因此得到单个 local-author baseline；
+   - foreign/cherry-picked/merged author 即使位于上次 push 新引入范围内，只要不等于 writer，也不会进入 baseline；
+   - writer 缺失、多值、无匹配 author、pre-state 无法可靠重建、对象查询失败、reflog 读取失败、存在不可解析行、时间戳倒退，或已有 push 证据但部分 remote-tracking ref 缺少 reflog 时，本次按 baseline ambiguous 处理并降级为一次人为确认，不得静默放宽；
+   - 删除产生的零值、不可解析对象、非 commit tip、不产生新引入提交的 force-push/no-op 组不更新 baseline，可向更早有效 introducing push 组回退；
    - 无有效记录时按无 baseline 处理。
 7. tag-only push 不更新 remote-tracking branch reflog，因此不更新 baseline。
-8. `core.logAllRefUpdates=false`、reflog gc、worktree common dir、stale view 等边界必须在覆盖声明和测试中体现；reflog 只有时间戳而无 push transaction id，同一秒内的独立 push 可能被归入同一时间戳组，该残余误差必须声明。
-9. 该解释比 spec 字面“上次 push 引入提交的作者”更窄、更保守；上游澄清前不得自行放宽。
+8. `core.logAllRefUpdates=false`、reflog gc、worktree common dir、stale view 等边界必须在覆盖声明和测试中体现；reflog 只有时间戳而无 push transaction id，同一秒内的独立 push 可能被归入同一时间戳组或导致 ambiguous，单个跨秒 push 也可能被拆成多个候选组；同一 ref 在同一秒出现多个 push 条目时按组边界不确定处理。已删除 ref 的历史状态可能不再可见，重建只是尽力而为；该残余误差必须声明。
+9. `per-commit-c` / `equivalent` 机制中，commit author 与 push 时 git config/reflog writer 不一致是合法但不可机器证明的情形，因此更容易 ambiguous；增加确认是有意的安全方向。
 
 ### 5.9 人为确认、事件输出与四条处置
 
@@ -393,7 +398,7 @@ email 形 token 采用保守检测：约束区文本中，去除常见包围标�
 
 交互规则：
 
-- 无 tty 一律阻断。
+- 无 tty 一律阻断。Windows native Python 只有在 stdout/stderr 呈现真实终端特征时才使用 `CONIN$/CONOUT$`；mintty、输出被捕获或无控制台环境按无 tty 保守阻断，agent-mediated 路径不受影响。
 - 不得保留 `AUTHOR_DRIFT_GUARD_ANSWER` 这类生产环境自动应答绕过接口。
 - 自动化测试应通过核心单元测试、模拟确认层或 pseudo-tty 完成；若未来保留测试入口，必须与生产 hook 显式隔离，并在事件中将 `confirmation_source` 标为 `test-env`。
 - `require_unify` 政策型硬阻断、结构硬错误、clean pass 不输出 confirmation event。
@@ -416,6 +421,7 @@ email 形 token 采用保守检测：约束区文本中，去除常见包围标�
   },
   "finding_counts": {"outside_roster": 1, "baseline_mismatch": 1},
   "baseline_available": true,
+  "baseline_ambiguous": false,
   "disposition": "放行并留痕",
   "reason": "用户确认这是受信任的设备切换",
   "reason_sanitized": false,
@@ -425,17 +431,18 @@ email 形 token 采用保守检测：约束区文本中，去除常见包围标�
 
 事件约束：
 
-1. `disposition` 精确闭集：`放行并留痕` / `加入 roster 后放行` / `统一改写后重推` / `本次不推`。`finding_counts` 统计去重后的作者身份数量，不统计提交数；`commit_scope.new_commit_count` 统计多 ref 并集去重后的 distinct commits。`outside_roster` 与 `baseline_mismatch` 是两个独立计数，同一作者可同时计入两者。
+1. `disposition` 精确闭集：`放行并留痕` / `加入 roster 后放行` / `统一改写后重推` / `本次不推`。`finding_counts` 统计去重后的作者身份数量，不统计提交数；`commit_scope.new_commit_count` 统计多 ref 并集去重后的 distinct commits。stale/unsupported view 或 push-by-URL 触发全量扫描降级时，该计数表示保守扫描集大小，不再保证等于实际新引入数。`outside_roster` 与 `baseline_mismatch` 是两个独立计数，同一作者可同时计入两者。
 2. `confirmation_source` 闭集：`interactive-tty` / `agent-mediated` / `test-env`。
-3. 入库事件无条件不包含被拒/抹除身份细节；不存在“可选择包含”的开关。
-4. remote 只记逻辑名，不记 URL；push by URL/path 且无 configured remote 逻辑名时省略 `remote.name`，绝不用 URL/path 代替；不记仓库本地路径。
-5. reason 是自由文本，必须检测并脱敏被检出身份的 email/name；无法安全脱敏时拒绝原样输出并要求用户改写。
-6. `放行并留痕` 路径可记录 tips，因为这些提交将被推送；三个阻断处置路径默认省略 tips，仅用 refs 与 new_commit_count 表达涉及范围，避免 SHA 成为仍可间接指向身份细节的指针。该取舍需在 conformance 报告中明示并提交协议侧评审。
-7. ref 名本身可能含人名或私有信息，文档必须提示；不得把 ref 名之外的额外上下文写入事件。
+3. `baseline_available` 与 `baseline_ambiguous` 都是必填 boolean。前者表示是否存在可用 local-author baseline；后者只在 baseline 证据存在但无法可靠重建时为 `true`，首次 push/无 push reflog/tag-only/删除未形成有效 push 组等“无证据”场景为 `false`。
+4. 入库事件无条件不包含被拒/抹除身份细节；不存在“可选择包含”的开关。
+5. remote 只记逻辑名，不记 URL；push by URL/path 且无 configured remote 逻辑名时省略 `remote.name`，绝不用 URL/path 代替；不记仓库本地路径。
+6. reason 是自由文本，必须检测并脱敏本次扫描作者的 email/name 以及明显 path/URL token；interactive-tty 路径必须在事件输出前展示最终 sanitized reason，并要求用户显式确认，用户拒绝则重新填写。agent-mediated `confirm` 输出的 BEGIN/END 块只是待审查 preview，必须在确认不含身份细节后才能按项目授权落入 decision_log。
+7. `放行并留痕` 路径可记录 tips，因为这些提交将被推送；三个阻断处置路径默认省略 tips，仅用 refs 与 new_commit_count 表达涉及范围，避免 SHA 成为仍可间接指向身份细节的指针。该取舍需在 conformance 报告中明示。
+8. ref 名本身可能含人名或私有信息，文档必须提示；不得把 ref 名之外的额外上下文写入事件。
 
 落库配方：
 
-- 表格型 decision_log：`日期=occurred_at 日期`；`变化=漂移确认：<disposition>`；`原因/证据=refs/new_commit_count/finding_counts/baseline_available 摘要`；`理由=<reason>`；事件块可附于表下或作为证据引用。
+- 表格型 decision_log：`日期=occurred_at 日期`；`变化=漂移确认：<disposition>`；`原因/证据=refs/new_commit_count/finding_counts/baseline_available/baseline_ambiguous 摘要`；`理由=<reason>`；事件块可附于表下或作为证据引用。
 - 章节型 decision_log：原样粘贴事件块。
 - 本工具只输出可复制内容；是否写入目标项目文件由用户/agent 按目标项目授权与 mutation_policy 执行。
 
@@ -453,7 +460,7 @@ email 形 token 采用保守检测：约束区文本中，去除常见包围标�
 - 防回泄规则；
 - 未安装 hook、`--no-verify`、非本机 push、Python 缺失等覆盖边界；
 - 不宣称物理设备识别、设备绑定或作者认证；严格需求转向 commit signing/server-side 机制；
-- 统一调用核心 CLI，不维护第二套扫描实现。
+- 统一调用核心 CLI，不维护第二套扫描实现；consumer 仓库必须通过 `git rev-parse --git-path hooks` 定位安装后的核心，不得假设 worktree 下存在 `hooks/author_drift_guard.py`。
 
 legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵守目标项目约束区变更授权；配置模式下，SKILL 不得擅自更新目标项目 roster 或约束区，只能提示用户、调用只读检查、生成事件和按目标项目授权执行后续处置。
 
@@ -580,7 +587,7 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 - 单次 push 混合更新 + 删除；
 - `--all`；
 - push by URL/path 降级确认；
-- stale ref 视图降级确认；
+- stale ref 视图、非标准 fetch refspec、push/fetch URL 不一致降级确认；
 - sha256 仓库零值识别；
 - tag-of-blob/tree 不产生可扫描 commit；对象缺失/损坏 fail-closed。
 
@@ -591,12 +598,16 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 - `allow_any` 下 baseline 不一致仍提示确认；
 - 无 baseline 提示可见且放行；
 - 无 baseline + 名单外作者仍暂停；
-- baseline 取提交 author 而非 reflog 身份行；
-- 一次多 ref push 的 baseline 作者集合确定性；
-- 删除/无效 tip 跳过并向更早有效 push 回退；
+- baseline 取与 reflog writer 匹配的新引入 commit author，而非直接取 reflog 身份行或 new tip 作者集合；
+- foreign-only cherry-pick/搬运 push 不形成 baseline，按 ambiguous/confirmation；
+- 新分支不得把已在其他 remote ref 存在的历史当作新引入；
+- 一次多 ref push 的 writer 过滤与 writer 冲突 ambiguous；
+- 删除/无效 tip 跳过并向更早有效 introducing push 回退；
 - 有意变更后自愈；
 - 多 remote 隔离；
 - reflog 关闭/gc；
+- reflog 读取失败或存在不可解析行时 ambiguous/confirmation，不得静默回退；
+- no-op/force-push 不产生新引入作者的组向更早有效 introducing push 回退；
 - tag-only push 不更新 baseline。
 
 ### §6.3 结构硬错误与名单门
@@ -604,7 +615,7 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 - email token 等于 config 仍硬失败；
 - 合法 roster 行不误报；
 - `allow_any` 不能绕过三类结构硬错；
-- 多 CONSTRAINTS 区块、未闭合/嵌套标记；
+- 多 CONSTRAINTS 区块、未闭合/嵌套标记；tracked 非 AGENTS 文件中的标记块会扫描，普通正文/untracked 文档不扫，二进制/不可读标记文件 fail-closed；
 - legacy 约定块作用域：块外邮箱不误报、块内非 roster 行邮箱命中、scp 风格 URL 命中；
 - legacy 非法 roster 行硬失败；
 - `AGENTS.md` 与 `AGENTS.override.md` 多 roster 来源硬失败；
@@ -633,7 +644,7 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 - 无 tty 一律阻断且不误放行；
 - 生产 hook 不响应 `AUTHOR_DRIFT_GUARD_ANSWER` 环境变量；
 - reason 采集与空 reason 拒绝；
-- reason 含身份细节被脱敏或拒绝；
+- reason 含身份细节被脱敏；interactive-tty 入库前必须预览确认，拒绝预览文本时重新填写；
 - 事件块可解析且 schema 校验通过；
 - human 面板显示细节而事件不含；
 - `require_unify` 下名单外作者硬阻断且无 confirmation event；roster 内作者仍合法，baseline 不一致时仍确认；
@@ -653,57 +664,59 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 
 最终 README 与 conformance 报告必须如实声明：
 
-- 只有安装了 hook 的仓库与机器才有 git 强制层。
+- 只有安装了 hook 的仓库与机器才有 git 强制层。当前实现以非 bare worktree 为部署模型；bare repository 没有 worktree 配置/roster/约束区快照，核心会 fail-closed。
 - agent skill 层依赖 agent 遵循，不是机器保证。
 - `git push --no-verify`、修改 `core.hooksPath`、删除 hook、直接在 GitHub 网页端操作、从其他机器 push 都不受本机 hook 拦截。
 - GUI/libgit2 等不执行 git hook 的客户端不在覆盖范围内。
-- baseline 来自本机 reflog，不能表示其他机器或其他用户的 push 历史。
-- git config 与 author 字段都是自称；roster + baseline 只能检测有本机连续性证据的漂移，不能证明物理设备或认证作者。笔记本误配为台式机 roster 内身份时，只有 baseline 仍指向笔记本身份才会触发确认；baseline 不可用或已被更新后无法可靠识别。
+- baseline 来自本机 reflog，不能表示其他机器或其他用户的 push 历史；它只保留与上次 push 本地 reflog writer 精确匹配的新引入 commit author，foreign/cherry-picked author 不因被搬运而进入 baseline。
+- git config 与 author 字段都是自称；roster + baseline 只能检测有本机连续性证据的漂移，不能证明物理设备或认证作者。笔记本误配为台式机 roster 内身份时，只有 baseline 仍指向笔记本身份才会触发确认；baseline 不可用、ambiguous 后已被接受，或有效 baseline 已更新后无法可靠识别。
 - roster 合法性不等于 per-device authorization；严格“这台设备只能推这个身份”需要 commit signing、server-side pre-receive/CI 或平台授权，不是本工具核心能力。
-- reflog 过期/gc、`core.logAllRefUpdates=false` 或首次推送时 baseline 不可用，只能提示后放行；reflog 无 push transaction id，同一秒内独立 push 可能被合并为一个 baseline 时间戳组。
-- remote-tracking view 陈旧时扫描结果是本地视图下的事实；方向以 fail-safe 的人工确认为主。
+- reflog 过期/gc、`core.logAllRefUpdates=false` 或首次推送时 baseline 不可用，只能提示后放行；reflog 无 push transaction id，同一秒内独立 push 可能被合并为一个 baseline 时间戳组或导致 ambiguous，单个跨秒 push 也可能被拆成多个候选组。
+- remote-tracking view 陈旧、目标 remote 缺少标准 branch tracking refspec，或 push/fetch URL 无法证明同一目标时，不再信任 remote-tracking negative refs；按全量扫描降级为一次人为确认，此时事件 commit count 是保守扫描集大小，不保证等于实际新引入数。
 - push by URL/path 无法映射 remote 时按无 baseline + 全量扫描降级为一次人为确认。
 - 删除 ref 不触发；tag-only push 不更新 baseline。
 - 配置/roster 权威快照来自 hook 执行时当前 worktree；未提交修改会影响判定，hook 不验证这些修改是否包含在待推 commit 中。
 - `AGENTS.md` 是稳定规则入口；contract v2 配置模式推荐机器可读 roster 文件，`agents-md-legacy-lines` 仅是迁移兼容格式。
-- Python 3 是硬依赖；安装期应预检，运行时缺失会 fail-closed 并阻断 push。
+- Python 3 是硬依赖；安装期应预检，运行时缺失会 fail-closed 并阻断 push。Windows native Python 只有在 stdout/stderr 呈现真实终端特征时才使用 `CONIN$/CONOUT$`；mintty、输出被捕获或无控制台环境可能被保守视为无 tty 并阻断。
 - 生产 hook 不提供 `AUTHOR_DRIFT_GUARD_ANSWER` 类环境变量自动应答面；若未来为测试保留隔离入口，必须在覆盖边界和事件来源中显式标注。
-- `allow_any` 是本工具为兼容 legacy 政策提供的 wildcard roster 语义；它只豁免名单门，不豁免 baseline 门与结构硬错误。该语义是否仍属于 conforming mechanism 必须在 coverage/conformance 报告中显式声明并接受上游评审。
-- `require_unify` 是本工具为兼容 legacy 政策提供的更严格扩展，不是 profile 默认枚举；启用后名单外作者会政策硬阻断。该差异必须在 coverage/conformance 报告中显式声明，不能静默冒充 §6.3 默认“暂停 + 人为确认”行为。
+- `allow_any` 只豁免名单门，不豁免 baseline 门与结构硬错误；`allow_any` 与 `require_unify` 都是 legacy/non-conforming migration modes，唯一 conforming policy 是 `ask_each_time`。
+- `require_unify` 是本工具为兼容 legacy 政策提供的更严格迁移模式，不是设备绑定；启用后名单外作者会政策硬阻断。该差异必须在 coverage/conformance 报告中显式声明，不能静默冒充 §6.3 默认“暂停 + 人为确认”行为。
 - 本工具不是 server-side enforcement；如需平台级强制，需要额外的服务端分支保护/CI/接收端机制。
 
 ## 10. 安全与隐私考虑
 
 1. 入库事件无条件不得包含被拒/抹除身份细节。
 2. 人类终端面板可显示细节以帮助用户判断，但文档必须明确“不要原样入库”。
-3. reason 必须脱敏；不能安全脱敏时要求用户改写。
-4. 阻断路径默认省略 tips，降低 SHA 间接指针风险；该取舍需协议侧评审。
+3. reason 必须先机器脱敏，再由用户在入库前预览确认；不能安全脱敏或用户不认可预览文本时要求改写。
+4. 阻断路径默认省略 tips，降低 SHA 间接指针风险；该取舍必须在 conformance 报告中明示。
 5. 结构化事件中的 remote URL 可能含凭据或私有路径；默认只记录 remote logical name。
 6. 测试不得使用真实用户凭据、真实私有 email 或本机隐私路径。
 7. installer/uninstaller 不得递归删除未证明属于本工具的目录；具体修复归 hotfix/CR-0002。
 8. dispatcher 不得吞掉其他 hook 的 stdin、参数或退出码；具体设计归 CR-0002。
 
-## 11. 风险、规范解释差异与上游澄清
+## 11. 风险、残余边界与未来协同事项
 
-| 风险/留白 | 影响 | 本 CR 处置 |
+上游澄清不再是本 CR 的阻塞项。下表只记录实现风险和未来可协同的问题；若上游或 consumer 与本地裁决冲突，另开 issue/CR 做变更控制。
+
+| 风险/边界 | 影响 | 本 CR 处置 |
 |---|---|---|
-| baseline 应为上次 push 引入作者集合还是 tip 作者集合 | 影响确认频率与 conformance 解释 | 初版采用最近有效 push tip 作者集合；向上游澄清，未澄清前不放宽 |
-| `allow_any` 是否本身是合法 wildcard roster，以及是否豁免 baseline | 影响多贡献者项目噪声与 §6.3 名单门语义 | 初版保留 legacy 兼容、严格不豁免 baseline，并在 coverage 声明；向上游澄清 |
-| `require_unify` 政策硬阻断是否属于允许的 stricter extension | 影响 legacy 政策迁移后的 conformance 判定 | 保留为显式扩展并在 coverage 声明；向上游澄清 stricter policy 的合法边界 |
-| legacy 无 CONSTRAINTS 标记块是否属于 spec 作用域 | 影响 legacy 兼容 | 按兼容扩展扫描，但明示这是实现扩展 |
-| 多设备/多身份确认疲劳 | 用户体验差，可能诱导绕过 | 不在实现中静默豁免；记录上游修订需求 |
-| 笔记本/台式机身份误配但双方都在 roster | 只有 baseline 有效时才能提示；baseline 缺失或已被更新则无法可靠识别 | 在覆盖边界明示；不引入自述式 device-local 层假装解决 |
+| foreign/cherry-picked author 不进入 baseline | 多设备搬运、`per-commit-c`、代推工作流会增加 ambiguous/confirmation | 有意选择安全方向；不得为减少噪声把全部引入作者白名单化 |
+| reflog 无 push transaction id、可能 gc/缺失 | baseline 重建不是数学上完备 | 无法可靠判断时 ambiguous/confirmation；coverage 明示 |
+| `allow_any` / `require_unify` 名称仍存在于配置闭集 | 用户可能误以为它们也是 conforming 配置 | scan notice、README、接口文档和 conformance 报告统一标注为 legacy/non-conforming migration modes；唯一 conforming policy 是 `ask_each_time` |
+| legacy 无 CONSTRAINTS 标记块是否属于 spec 作用域 | 影响 legacy 兼容解释 | 只按 AGENTS* 兼容扫描；这是明确 migration compatibility，不扩展为普通文档全文扫描 |
+| 多设备/多身份确认疲劳 | 用户体验差，可能诱导绕过 | 不在实现中静默豁免；后续可考虑独立 revision/协同 issue |
+| 笔记本/台式机身份误配但双方都在 roster | 只有有效 local-author baseline 才能提示；baseline 缺失或已更新则无法可靠识别 | 在覆盖边界明示；不引入自述式 device-local 层假装解决 |
 | Python 依赖收窄安装面 | 无 Python 设备无法使用强制层 | 安装预检 + 运行时 fail-closed；文档显式声明 |
-| JSONL schema 与 apd 漂移 | 集成失败 | 本仓自包含 schema；测试固定 fixture；apd 仅作首个使用例 |
-| 事件省略阻断路径 tips 是否满足“提交范围”期望 | 协议侧可能要求更多细节 | 在 conformance 报告中显式提交评审，不静默宣称无争议 |
+| JSONL schema 与 consumer/apd 漂移 | 集成失败 | 本仓自包含 schema；测试固定 fixture；consumer 仅作后续使用例 |
+| 事件省略阻断路径 tips 是否满足“提交范围”期望 | consumer 可能希望更多细节 | 在 conformance 报告中显式声明；未来协同不静默扩大事件字段 |
 
-上游澄清清单（不阻塞按严格解释先实现）：
+未来协同话题（非 blocker）：
 
-1. §6.2.2/§6.2.3 baseline 应为“上次 push 引入提交的作者集合”还是“tip 提交作者集合”？多 ref push 如何定义？
-2. `允许任意贡献者推送` 是否可作为合法 wildcard roster？若可以，它是否豁免 baseline 提示/确认，还是仅豁免名单外作者门？
-3. `require_unify` 这类比 §6.3 更严格的项目政策是否仍可作为 conforming mechanism 的合法扩展？严格到何种程度会偏离“暂停 + 人为确认”的要求？
-4. 无 `CONSTRAINTS` 标记的 legacy 约定块是否属于 `identity-value-hygiene` 的“约束块”作用域？
-5. profile 是否应明确 git config/author 不是物理设备认证；严格 per-device enforcement 是否超出 `identity_drift_enforcement` mechanism scope？
+1. profile 是否要把“引入作者”进一步限定为 local-author baseline，或提供与本项目 reflog-assisted 过滤等价的标准语言；
+2. 是否为合法的多身份/多设备工作流提供标准化“有意身份切换”证据，降低确认疲劳；
+3. `require_unify` 类硬阻断政策是否应被 profile 明确排除，还是作为单独 non-conforming extension profile 表达；
+4. 无 `CONSTRAINTS` 标记的 legacy 约定块在迁移期是否应有统一 profile 级兼容语言；
+5. profile 是否应明确 git config/author 不是物理设备认证，严格 per-device enforcement 超出 `identity_drift_enforcement` mechanism scope。
 
 ## 12. 决策状态
 
@@ -714,23 +727,23 @@ legacy 模式下，SKILL 可沿用现有 AGENTS 约定块流程，但仍须遵�
 | D1 | roster 内身份是否免 baseline | 用户已裁决（2026-12-22 第一批） | **不免**；`allow_any` 也不免 baseline |
 | D2 | 是否接受 Python 3 标准库依赖 | 用户已裁决 | **接受**；Python 3 是硬依赖，缺失 fail-closed |
 | D3 | PR #2 处理 | 用户已裁决 | **不原样合并**；作为 partial/reference 吸收 |
-| D4 | baseline 粒度 | 用户已裁决（2026-12-22 第一批）；上游待澄清 | 最近有效 push tip 作者集合；上游澄清后必要时调整 |
+| D4 | baseline 粒度 | 原裁决已被 V2-B1a 取代 | 原“最近有效 push tip 作者集合”不再适用；现采用 reflog 辅助过滤的 local-author baseline，详见 §5.8 |
 | D5 | 配置文件形态 | 用户已裁决（2026-12-22 细部审核） | 根级 `author-drift-guard.json` + 严格 schema + legacy fallback；配置只是机器接口/指针 |
-| D6 | 版本策略 | 用户已裁决（2026-12-22 细部审核） | SemVer；完整证据前使用 `0.x` / pre-conformance，不宣称 stable conforming |
+| D6 | 版本策略 | 用户已裁决（2026-12-22 细部审核） | SemVer；用户最终复审通过前使用 `0.x` / candidate，不宣称 stable conforming |
 | D7 | hook composition / installer | 用户已裁决 | 拆出本 CR；完整部署可靠性归 CR-0002，installer 安全 hotfix 独立先行 |
 | D8 | roster 推荐权威位置 | 用户已裁决（2026-12-22 第一批） | 配置模式推荐机器可读 JSONL；`AGENTS.md` roster 仅作 legacy/迁移兼容 |
 | D9 | 是否增加 device-local push policy | 用户已裁决（2026-12-22 第一批） | 不增加自述式本机身份层；核心为 config + roster + baseline，设备认证/绑定为非目标 |
 | D10 | JSONL roster schema 严格程度 | 用户已裁决（2026-12-22 细部审核） | 严格闭集 schema；正常尾换行不是空行，连续/空白行硬失败 |
-| D11 | legacy policy 扩展是否保留 | 用户已裁决（2026-12-22 细部审核）；上游待澄清 | 保留三枚举，但 `allow_any`/`require_unify` 不得跳过 baseline/结构检查 |
+| D11 | legacy policy 扩展是否保留 | 原裁决有效并由 V2-P1 细化 | 保留三枚举；`allow_any`/`require_unify` 不得跳过 baseline/结构检查，且明确不是 conforming 配置 |
 | D12 | identity mechanism 检查矩阵 | 用户已裁决（2026-12-22 细部审核） | 按 `repo-local-config` / `per-commit-c` / `equivalent` 分别机器检查或治理取证 |
-| D13 | 约束区与 legacy 块扫描范围 | 用户已裁决（2026-12-22 细部审核） | 扫描 CONSTRAINTS 区块 + legacy 身份约定块，不扫全文 |
+| D13 | 约束区与 legacy 块扫描范围 | 原裁决由 V2-C1 扩展 | 扫描所有 tracked CONSTRAINTS 标记块；legacy 无标记身份块只按 AGENTS* 兼容扫描，不扫普通文档全文 |
 | D14 | 扫描范围与降级规则 | 用户已裁决（2026-12-22 细部审核） | 不确定时人为确认或 fail-closed；deletion-only 不触发 |
 | D15 | 配置/roster 权威快照 | 用户已裁决（2026-12-22 细部审核） | 初版取 hook 执行时当前 worktree，并公开未提交修改会影响判定的边界 |
-| D16 | confirmation event 隐私与字段闭集 | 用户已裁决（2026-12-22 细部审核） | 入库事件去身份化，阻断路径默认省略 tips，reason 必须脱敏 |
+| D16 | confirmation event 隐私与字段闭集 | 原裁决有效并由 V2-R1/R2/R3 细化 | 入库事件去身份化；refs/tips 范围元数据维持原口径，阻断路径默认省略 tips；reason 机器脱敏后必须入库前预览确认；`baseline_ambiguous` 作为 merge/release 前授权的 v1 必填字段 |
 | D17 | 身份匹配严格程度 | 用户已裁决（2026-12-22 细部审核） | JSONL 完整身份精确匹配；legacy email-only 仅作兼容且不大小写/空白折叠 |
 | D18 | legacy fallback 迁移姿态 | 用户已裁决（2026-12-22 细部审核） | 永久 bounded fallback + 非阻断迁移提示；不得冒充完整配置模式 |
 
-D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准。该批准冻结 CR-0001 细部设计基线；后续 [2026-12-22 开发启动授权](../decisions/2026-12-22-development-authorization.md) 已另行授权接口冻结和开始开发。D4 的 baseline 精确粒度和 D11 的 legacy policy 扩展仍待上游澄清，若上游结论冲突，必须走变更控制调整。
+D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准；后续 [2026-12-22 v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md) 已取代 D4，并细化 D11/D13/D16（含 V2-R2/R3 对事件范围与 `baseline_ambiguous` 的补充裁决）。该决策链冻结当前 CR-0001 细部设计基线；上游澄清不再是 blocker，未来协同分歧另开 issue/CR。
 
 ## 13. 实施前置条件
 
@@ -754,7 +767,7 @@ D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准。�
 | F1 测试环境依赖 / T1 空转 | §1.3 事实修正；§8 测试脚手架加固要求 |
 | F2 env 自动应答绕过、`allow_any` 提前退出 | §1.3 缺陷补充；§5.9 禁止生产绕过面；§8 负向测试 |
 | F3 apd 未提交工作区不可作实时测试输入 | §1.4；§7 固定 fixture/pin commit 要求 |
-| roster 不免 baseline、`allow_any` 不豁免 baseline | §5.8；§8 baseline 用例；§9/§11 coverage 与上游澄清 |
+| roster 不免 baseline、`allow_any` 不豁免 baseline | §5.8；§8 baseline 用例；§9/§11 coverage 与残余边界 |
 | baseline 多 ref 确定性、无效 tip 回退、reflog 身份行 | §5.8；§8 baseline 用例 |
 | deletion-only 先于结构检查、push-by-URL/path、sha256 零值、stale view | §5.7；§8 §6.1 用例；§9 覆盖边界 |
 | 约束区识别、email token、legacy roster 行、`AGENTS.override.md` | §5.6；§8 §6.3 用例 |
@@ -768,7 +781,7 @@ D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准。�
 
 1. 接口 slice 的 schema/artifact 是否准确落实已批准语义并足够冻结；
 2. 实现评审是否准确吸收审计意见，且不重新引入 PR #2 的绕过语义；
-3. 上游澄清结果是否需要调整 baseline 与 `allow_any` / `require_unify` 语义；
+3. 用户最终复审是否接受 reflog-assisted baseline、non-conforming policy 标注、tracked constraint 扫描和 reason preview 的证据；
 4. CR-0002 与 installer hotfix 的边界是否避免重复设计；
 5. 重新复审时是否发现本修订仍未覆盖的 contract v2 要求。
 
@@ -776,4 +789,6 @@ D1/D4/D5/D6/D8/D9/D10/D11/D12/D13/D14/D15/D16/D17/D18 已全部逐项批准。�
 
 高层路线和 CR-0001 细部语义均已定案：以 Python 核心实现完整 conformance；PR #2 只作为 partial/reference 吸收；installer 安全 hotfix 独立先行；完整部署可靠性拆入 CR-0002。设计基线采用机器可读 JSONL 作为配置模式推荐 roster 形态、把 `AGENTS.md` legacy lines 限定为迁移兼容，使用显式机器配置和结构化 confirmation event 对接 decision_log，并以条款级测试矩阵和固定 fixture 证据回报 issue #3。git config、roster、baseline 只构成漂移检测与留痕，不构成设备或作者认证。
 
-本文档当前代表**高层路线与 CR-0001 细部语义均已获用户批准**。接口 artifact 已在 `docs/interfaces/` 与 `schemas/` 形成 freeze 候选，但是否最终冻结仍取决于实现评审；push/接口冻结/开发启动已获授权，merge、issue 评论、跨仓库修改和完整 installer 重设计仍未授权。
+2026-12-22 v2 独立演进裁决进一步确定：本轮只评 mechanism implementation；baseline 采用 reflog-assisted local-author 语义；只有 `ask_each_time` conforming；扫描所有 tracked CONSTRAINTS 标记块；reason 采用机器脱敏 + 入库前预览；本地可复现测试 + 用户复审足够，CR-0002 Slice D 不阻塞。
+
+本文档当前代表**高层路线、CR-0001 细部语义与独立 v2 裁决均已获用户批准**。接口 artifact 已在 `docs/interfaces/` 与 `schemas/` 形成 freeze 候选；push/接口冻结/开发启动已获授权，merge、issue 评论、跨仓库修改和完整 installer 重设计仍未授权。当前剩余门禁是用户对新版实现和 conformance 证据的最终复审。

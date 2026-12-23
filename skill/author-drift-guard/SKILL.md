@@ -28,7 +28,7 @@ description: 在任何会向远端仓库推送提交的 git push 执行前拦截
 
 - 当前 `user.name` 或 `user.email` 缺失时，不得拼出残缺身份。
 - roster 内身份**不免** baseline；`allow_any` 也不免 baseline。
-- baseline 是“本机最近一次有效 push 更新的 remote-tracking ref tip 作者集合”，不是 reflog 身份行。
+- baseline 是“上次本机 push 新引入作者中，与本地 reflog writer 精确匹配的 author”；reflog writer 只作过滤证据，不能直接当作 commit author baseline。foreign/cherry-picked author 不因被搬运而进入 baseline；无法可靠判断时按 ambiguous 处理并要求一次人为确认。
 - 无 baseline 本身不阻断，但必须输出可见提示；无 baseline + 名单外作者仍要暂停确认。
 - git config、author、roster、baseline 都只是漂移检测证据，不能证明物理设备或认证作者。
 
@@ -41,8 +41,9 @@ description: 在任何会向远端仓库推送提交的 git push 执行前拦截
 1. 读取其中的 `identity_mechanism`、`policy`、`roster`、`decision_log`；
 2. roster 只认配置声明的位置与格式；
 3. 新项目推荐 `identity-roster-jsonl-v1`；`agents-md-legacy-lines` 仅作迁移兼容；
-4. legacy `约定：` 行不再参与策略解析；
-5. 未声明 roster 却出现 AGENTS roster 行，或声明 JSONL 后仍有 AGENTS roster 行，都属于多权威/未声明 roster 结构硬错误。
+4. 只有 `ask_each_time` 是 conforming policy；`allow_any` / `require_unify` 是 legacy/non-conforming migration modes，虽仍被机器支持，但不得包装成 conforming 配置；
+5. legacy `约定：` 行不再参与策略解析；
+6. 未声明 roster 却出现被识别的 AGENTS roster 行，或声明 JSONL 后仍有此类行，都属于多权威/未声明 roster 结构硬错误；普通正文中的示例性 `允许身份：` 文本不扫描、不纳入 roster。
 
 接口细节见本仓库 `docs/interfaces/author-drift-guard-config-v1.md`。
 
@@ -50,18 +51,26 @@ description: 在任何会向远端仓库推送提交的 git push 执行前拦截
 
 没有 `author-drift-guard.json` 时：
 
-- 只解析 `AGENTS.md` / `AGENTS.override.md` 的 legacy 身份约定块；
-- 三枚举仍是 `允许任意贡献者推送` / `push 前必须统一作者` / `每次单独询问`；
+- 解析根 `AGENTS.md` / `AGENTS.override.md` 与 nested tracked AGENTS 文件中的 legacy 身份约定块；nested 文件只参与 roster/email hygiene，项目级 policy 只由根文件决定，根 override 仍优先于根 base；
+- 三枚举仍是 `允许任意贡献者推送` / `push 前必须统一作者` / `每次单独询问`；前两者映射到 non-conforming migration modes，只有 `每次单独询问` 对应 conforming `ask_each_time`；
 - 每次 push 输出简短、非阻断迁移提示；
 - legacy fallback 不是完整 contract v2 配置模式，不得把它包装成完整 conformance。
 
+## 约束区扫描边界
+
+核心会扫描所有 tracked worktree 文件中的 `CONSTRAINTS:BEGIN/END` 标记块；普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫。无标记 legacy 身份块只按 AGENTS* 兼容路径扫描。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时必须 fail-closed，不得静默跳过。
+
 ## 扫描方式：必须调用核心 CLI
 
-agent 不得用 grep/sed 或临时 git log 规则复制一套实现。能定位核心时，调用：
+agent 不得用 grep/sed 或临时 git log 规则复制一套实现。consumer 仓库中核心通常不在 worktree 的 `hooks/` 目录，而是随 hook payload 安装到真实 git hooks 目录；必须先按目标仓库现场解析路径。能定位核心时，调用：
 
 ```bash
-python hooks/author_drift_guard.py scan <remote> <url>
+hooks_dir=$(git rev-parse --git-path hooks)
+core="$hooks_dir/author_drift_guard.py"
+python "$core" scan <remote> <url>
 ```
+
+`git rev-parse --git-path hooks` 可能返回相对路径；在目标仓库根目录执行时可直接使用。若在子目录或其他 cwd 操作，先解析成绝对路径。示例中的 `python` 只是解释器占位；应按目标机器实际情况使用与 hook 相同的 `python` / `python3` / `py -3` 可用解释器。找不到该核心文件时，agent 只能做行为层提醒，不能声称有机器扫描证据。开发本仓库源码时可用源码路径 `hooks/author_drift_guard.py`，但不得把它当作 consumer 安装路径。
 
 stdin 使用 pre-push 格式：
 
@@ -80,10 +89,10 @@ stdin 使用 pre-push 格式：
 当 scan 命中后，agent 必须先向用户展示终端细节并获得明确处置与理由；只有在用户已经作出选择后，才可调用核心的 `confirm` 子命令生成 `agent-mediated` confirmation event：
 
 ```bash
-python hooks/author_drift_guard.py confirm <remote> <url> <disposition> <reason>
+python "$core" confirm <remote> <url> <disposition> <reason>
 ```
 
-`confirm` 使用与 scan/check 相同的 pre-push stdin，输出固定 BEGIN/END 事件块；它不是自动应答接口，不得在用户未明确选择前调用，也不得用来替代 hook 的 interactive-tty 确认。没有 URL 时 `<url>` 传空字符串。
+`confirm` 使用与 scan/check 相同的 pre-push stdin，输出固定 BEGIN/END 事件块；该输出只是待审查 preview，必须先确认 sanitized reason 和整份事件不含身份细节，才能按项目授权落入 decision_log。它不是自动应答接口，不得在用户未明确选择前调用，也不得用来替代 hook 的 interactive-tty 确认。没有 URL 时 `<url>` 传空字符串。
 
 ## 命中后的四条处置闭集
 
@@ -103,11 +112,12 @@ python hooks/author_drift_guard.py confirm <remote> <url> <disposition> <reason>
 
 ## confirmation event 与防回泄
 
-入库事件只使用核心输出的 BEGIN/END JSON 块。它记录计数、refs、机制版本、处置、理由等，**无条件不包含被拒/抹除身份细节**。
+入库事件只使用核心输出的 BEGIN/END JSON 块。它记录计数、refs、机制版本、baseline 状态 boolean、处置、理由等，**无条件不包含被拒/抹除身份细节**。
 
-- human 终端面板可以显示身份细节，帮助用户判断；不要把面板原样写入 decision_log、issue、PR 或可提交文件。
-- `reason` 必须脱敏；无法安全脱敏时要求用户改写。
+- human 终端面板可以显示身份细节，帮助用户判断；interactive-tty 路径把面板写入 tty。不要把面板原样写入 decision_log、issue、PR 或可提交文件。
+- `reason` 必须先机器脱敏，再由用户/agent 在入库前预览确认；interactive-tty 路径会展示最终 sanitized reason 并要求显式确认，用户拒绝则重新填写。
 - 三个阻断/延迟处置路径默认省略 tips；`放行并留痕` 才可记录 tips。
+- `baseline_available` 与 `baseline_ambiguous` 都是必填 boolean；后者只表示证据存在但无法可靠重建，不记录 reflog writer、作者身份或 malformed 行内容。
 - remote URL/path、仓库本地路径、commit subject/body、author/committer 细节不得写入事件。
 - ref 名本身可能含人名或私有信息；不要额外复制 ref 名之外的上下文。
 - 是否把事件写入目标项目 decision_log，必须遵守目标项目授权和 mutation_policy；本 skill 不得擅自修改。
@@ -134,9 +144,10 @@ python hooks/author_drift_guard.py confirm <remote> <url> <disposition> <reason>
 
 ## 覆盖边界
 
-- 只有安装了 hook 的仓库与机器才有 git 强制层；skill 层依赖 agent 遵循，不是机器保证。
+- 只有安装了 hook 的仓库与机器才有 git 强制层；skill 层依赖 agent 遵循，不是机器保证。当前实现以非 bare worktree 为部署模型；bare repository 没有 worktree 配置/roster/约束区快照，核心会 fail-closed。
 - `git push --no-verify`、修改 `core.hooksPath`、删除 hook、GitHub 网页端操作、其他机器 push、GUI/libgit2 不执行 hook 的客户端都不在覆盖范围内。
-- baseline 来自本机 reflog；首次 push、新 clone、reflog 过期/gc、`core.logAllRefUpdates=false` 时不可用。
+- baseline 来自本机 reflog；首次 push、新 clone、reflog 过期/gc、`core.logAllRefUpdates=false` 时不可用。reflog 无 push transaction id，同一秒独立 push 可能被合并或导致 ambiguous，跨秒写多个 ref 的单个 push 也可能被拆组；reflog 读取失败、有不可解析行或时间戳倒退时也必须按 ambiguous/confirmation 处理，不得静默回退。
+- remote-tracking view 陈旧、目标 remote 缺少标准 branch tracking refspec，或 push/fetch URL 无法证明同一目标时，不再信任 remote-tracking negative refs；按全量扫描降级为一次人为确认。
 - 笔记本误配为台式机 roster 内身份时，只有 baseline 仍指向笔记本身份才会提示；baseline 缺失或已更新后无法可靠识别。
 - 严格“这台设备只能推这个身份”需要 commit signing、server-side pre-receive/CI 或平台权限机制，不是本工具核心能力。
-- Python 3 是硬依赖；运行时缺失会 fail-closed 并阻断 push。
+- Python 3 是硬依赖；运行时缺失会 fail-closed 并阻断 push。Windows 上 native Python 只有在 stdout/stderr 呈现真实终端特征时才使用 `CONIN$/CONOUT$`；mintty、输出被捕获或无控制台环境可能被保守视为无 tty 并阻断，agent-mediated 确认路径不受影响。

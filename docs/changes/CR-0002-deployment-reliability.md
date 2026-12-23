@@ -2,7 +2,7 @@
 
 | 字段 | 值 |
 |---|---|
-| 状态 | 边界已确认 / Slice H hotfix 可先行 / Slice D 详细设计待后续审核 |
+| 状态 | 边界已确认 / Slice H hotfix 已实现并有本地测试 / Slice D 详细设计待后续审核 |
 | 日期 | 2026-12-22 |
 | 来源 | 从 [CR-0001](CR-0001-contract-v2-conformance.md) 拆出；依据 [CR-0001 审计意见](../audits/CR-0001-audit-opinion.md) §3.6/§4.1 与 [2026-12-22 用户裁决](../decisions/2026-12-22-contract-v2-route.md) |
 | 变更类型 | 安装、更新、卸载、多 hook 共存、部署可靠性 |
@@ -11,7 +11,7 @@
 
 ## 0. 一分钟速览
 
-本 CR 解决“装得上、装得新、卸得掉、能和别的 pre-push hook 共存”的问题。它不从属于 §6 conformance 的核心语义，但会阻塞真实部署和端到端 dogfooding。
+本 CR 解决“装得上、装得新、卸得掉、能和别的 pre-push hook 共存”的问题。它不从属于 §6 conformance 的核心语义；按 [V2-X1](../decisions/2026-12-22-v2-independent-conformance-decisions.md)，Slice D 不阻塞本轮 v2 mechanism conformance，但仍影响真实部署可靠性、运维信心和端到端 dogfooding。
 
 用户已裁决/确认：
 

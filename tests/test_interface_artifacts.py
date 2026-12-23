@@ -40,6 +40,8 @@ class InterfaceArtifactTests(unittest.TestCase):
         self.assertEqual(schema["properties"]["profile"]["properties"]["spec_sha256"]["pattern"], "^[0-9a-f]{64}$")
         self.assertRegex(mechanism["profile"]["spec_sha256"], r"^[0-9a-f]{64}$")
         self.assertEqual("README.md#coverage-boundary", mechanism["coverage_boundary_ref"])
+        self.assertEqual("<git-dir>/hooks/", mechanism["carrier"]["installed"]["payload_dir"])
+        self.assertEqual("<git-dir>/hooks/pre-push", mechanism["carrier"]["installed"]["entry"])
 
         source = mechanism["carrier"]["source"]
         paths = [source["hook"], source["core"], source["skill"]] + source["installers"]
@@ -85,12 +87,27 @@ class InterfaceArtifactTests(unittest.TestCase):
             "commit_scope",
             "finding_counts",
             "baseline_available",
+            "baseline_ambiguous",
             "disposition",
             "reason",
             "reason_sanitized",
             "confirmation_source",
         }
         self.assertEqual(required, set(event))
+        event_schema = read_json(ROOT / "schemas" / "confirmation-event-v1.schema.json")
+        self.assertFalse(event_schema["additionalProperties"])
+        self.assertEqual(required, set(event_schema["required"]))
+        self.assertEqual(required, set(event_schema["properties"]))
+        self.assertEqual("boolean", event_schema["properties"]["baseline_available"]["type"])
+        self.assertEqual("boolean", event_schema["properties"]["baseline_ambiguous"]["type"])
+        self.assertEqual(
+            {"const": False},
+            event_schema["allOf"][0]["then"]["properties"]["baseline_ambiguous"],
+        )
+        commit_scope_schema = event_schema["properties"]["commit_scope"]
+        self.assertFalse(commit_scope_schema["additionalProperties"])
+        self.assertEqual({"new_commit_count", "tips_included"}, set(commit_scope_schema["required"]))
+        self.assertEqual({"new_commit_count", "tips_included", "tips"}, set(commit_scope_schema["properties"]))
         self.assertEqual("author-drift-guard.confirmation-event", event["schema"])
         self.assertIn(event["disposition"], ["放行并留痕", "加入 roster 后放行", "统一改写后重推", "本次不推"])
         if event["commit_scope"]["tips_included"]:
@@ -122,17 +139,25 @@ class InterfaceArtifactTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, readme)
 
+    def test_skill_uses_git_path_to_locate_installed_core(self):
+        skill = read_text(ROOT / "skill" / "author-drift-guard" / "SKILL.md")
+        self.assertIn("git rev-parse --git-path hooks", skill)
+        self.assertIn('python "$core" scan <remote> <url>', skill)
+        self.assertIn('python "$core" confirm <remote> <url> <disposition> <reason>', skill)
+        self.assertNotIn("python hooks/author_drift_guard.py scan <remote> <url>", skill)
+
     def test_conformance_matrix_skeleton_contains_required_ids(self):
         doc = read_text(ROOT / "docs" / "conformance" / "git-identity-governance-v1.0.0.md")
         for test_id in [
             "ADG-S61-001",
             "ADG-S61-008",
             "ADG-S62-001",
-            "ADG-S62-010",
+            "ADG-S62-012",
             "ADG-S63-001",
-            "ADG-S63-008",
+            "ADG-S63-011",
             "ADG-S64-001",
             "ADG-S64-006",
+            "ADG-S64-007",
             "ADG-INT-001",
             "ADG-INT-003",
             "ADG-TEST-001",
@@ -140,7 +165,8 @@ class InterfaceArtifactTests(unittest.TestCase):
         ]:
             with self.subTest(test_id=test_id):
                 self.assertIn(test_id, doc)
-        self.assertIn("当前不能宣称 candidate conformance", doc)
+        self.assertIn("待用户最终逐项复审", doc)
+        self.assertIn("不得宣称最终 conforming", doc)
 
     def test_conformance_matrix_test_references_exist(self):
         doc = read_text(ROOT / "docs" / "conformance" / "git-identity-governance-v1.0.0.md")

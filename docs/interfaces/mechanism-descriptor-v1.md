@@ -45,8 +45,10 @@
 
 `carrier.installed` 只允许：
 
-- `payload_dir`：安装后的 payload 目录描述；
-- `entry`：安装后的 hook entry 描述。
+- `payload_dir`：安装后的 payload 目录描述；当前 Slice H hotfix 保持单 hook 安装模型，payload 文件直接位于有效 hooks 目录。descriptor 中的 `<git-dir>/hooks/` 是默认布局占位符；实际安装必须以 `git rev-parse --git-path hooks` 的解析结果为准，因此 linked worktree、submodule 或自定义 `core.hooksPath` 可能不是 worktree 下字面的 `.git/hooks`；
+- `entry`：安装后的 hook entry 描述，同样按有效 hooks 目录解释。
+
+CR-0002 Slice D 若引入 dispatcher/versioned payload，把 payload 移入单独目录，必须显式修改本 descriptor 与安装器测试；不得把未来布局提前写成当前事实。
 
 source 中的路径必须相对于仓库根存在；唯一例外是在接口 freeze 刚完成、实现尚未落地时，`core` 可以处于 planned/missing 状态并被测试矩阵标红。进入实现评审前必须存在。
 
@@ -65,7 +67,7 @@ source 中的路径必须相对于仓库根存在；唯一例外是在接口 fre
 1. `version` 是机制版本唯一机器来源。
 2. 完整 conformance 证据前使用 `0.x` 或含 pre-conformance 预发布标记的版本。
 3. `--version` 输出、confirmation event 的 `mechanism.version` 与 descriptor 必须完全一致。
-4. 版本升级不代表上游已认可 conformance；是否 conforming 由 evidence 与协议侧评审决定。
+4. 版本升级不代表上游已认可 conformance；本轮是否满足 v2 由 evidence 与项目内用户复审决定，上游/consumer 协同分歧另开 issue。
 
 ## 6. coverage boundary 引用
 

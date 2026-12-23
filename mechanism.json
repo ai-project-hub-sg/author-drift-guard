@@ -15,7 +15,7 @@
       ]
     },
     "installed": {
-      "payload_dir": "<git-dir>/hooks/author-drift-guard/",
+      "payload_dir": "<git-dir>/hooks/",
       "entry": "<git-dir>/hooks/pre-push"
     }
   },

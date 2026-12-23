@@ -77,7 +77,7 @@
 | id | 用户选择 | 含义 |
 |---|---|---|
 | D1 | A：roster 内身份不免 baseline | roster 只判断身份是否合法；即使合法，只要与本机 last-push baseline 不一致，仍提示并人为确认 |
-| D4 | A：最近有效 push tip 作者集合 | baseline 采用最近一次有效 push 更新的 remote-tracking branch tip 作者集合；上游澄清后必要时调整 |
+| D4 | A：最近有效 push tip 作者集合（后被取代） | 该口径仅作历史记录；后续 [v2 独立演进裁决](2026-12-22-v2-independent-conformance-decisions.md) 已改为 reflog-assisted local-author baseline |
 | D8 | A：JSONL 优先，`AGENTS.md` 仅 legacy/迁移兼容 | 新项目推荐单一机器可读 roster 文件；`允许身份：` 在 AGENTS 中只作迁移兼容 |
 | D9 | A：不增加 device-local push policy | 不增加本机自述身份层；核心保持 git config + roster + baseline，设备绑定/认证为非目标 |
 
@@ -102,7 +102,7 @@
 | D16 | A：confirmation event 严格去身份化 | 入库事件不含身份细节；阻断路径默认省略 tips；reason 必须脱敏 |
 | D6 | A：`0.x` + 版本单一来源 | SemVer；完整证据前只称 pre-conformance/candidate，不宣称 stable conforming |
 
-这些细部裁决冻结 CR-0001 的语义基线；具体 schema artifact 仍需接口冻结 slice 评审。D4 的 baseline 精确粒度和 D11 的 legacy policy 扩展仍待上游澄清，若上游结论冲突，必须走变更控制调整。后续 [开发启动授权](2026-12-22-development-authorization.md) 已扩展 push/PR、接口冻结和开发权限；merge、评论 issue、跨仓修改仍未授权。
+这些细部裁决当时冻结了 CR-0001 的语义基线；后续 [v2 独立演进裁决](2026-12-22-v2-independent-conformance-decisions.md) 已取代 D4，并细化 D11/D13/D16。上游澄清不再是 blocker，未来协同分歧另开 issue/CR。[开发启动授权](2026-12-22-development-authorization.md) 已扩展 push/PR、接口冻结和开发权限；merge、评论 issue、跨仓修改仍未授权。
 
 ## 7. 决策链位置
 
@@ -119,4 +119,5 @@ upstream profile spec v1.0.0（normative target）
   → CR-0001 全部细部裁决（本文 §6）
   → CR-0002 边界确认与开发启动授权（见 [开发启动授权](2026-12-22-development-authorization.md)）
   → 接口冻结与实现 slice
+  → v2 独立演进与 conformance 边界裁决（见 [2026-12-22 v2 独立演进裁决](2026-12-22-v2-independent-conformance-decisions.md)）
 ```

@@ -36,7 +36,7 @@
 1. 先冻结接口 artifact，避免 schema 未定时写完整核心逻辑。
 2. CR-0002 Slice H 若实施，只能做止血修复，不引入 dispatcher/versioned payload。
 3. CR-0001 实现不得继承 PR #2 的 `AUTHOR_DRIFT_GUARD_ANSWER` 绕过、roster 免 baseline 或 `allow_any` 提前退出。
-4. 上游澄清仍可能要求调整 D4/D11；如冲突，必须走变更控制。
+4. 当时记录的上游澄清依赖已被后续 [v2 独立演进裁决](2026-12-22-v2-independent-conformance-decisions.md) 取代；上游不再阻塞，未来协同分歧另开 issue/CR。
 
 ## 4. 决策链位置
 

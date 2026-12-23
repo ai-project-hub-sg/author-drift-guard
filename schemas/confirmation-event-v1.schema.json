@@ -14,6 +14,7 @@
     "commit_scope",
     "finding_counts",
     "baseline_available",
+    "baseline_ambiguous",
     "disposition",
     "reason",
     "reason_sanitized",
@@ -153,6 +154,9 @@
     "baseline_available": {
       "type": "boolean"
     },
+    "baseline_ambiguous": {
+      "type": "boolean"
+    },
     "disposition": {
       "enum": [
         "放行并留痕",
@@ -175,5 +179,26 @@
         "test-env"
       ]
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "baseline_available": {
+            "const": true
+          }
+        },
+        "required": [
+          "baseline_available"
+        ]
+      },
+      "then": {
+        "properties": {
+          "baseline_ambiguous": {
+            "const": false
+          }
+        }
+      }
+    }
+  ]
 }

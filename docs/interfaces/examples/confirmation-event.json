@@ -24,6 +24,7 @@
     "baseline_mismatch": 1
   },
   "baseline_available": true,
+  "baseline_ambiguous": false,
   "disposition": "放行并留痕",
   "reason": "用户确认这是受信任的设备切换",
   "reason_sanitized": false,

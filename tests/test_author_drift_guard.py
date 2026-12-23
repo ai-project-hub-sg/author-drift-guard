@@ -27,7 +27,8 @@ spec.loader.exec_module(adg)
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    with open(str(path), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
 
 
 class GuardTestCase(unittest.TestCase):
@@ -67,7 +68,13 @@ class GuardTestCase(unittest.TestCase):
                     env.pop(key, None)
         return env
 
-    def run_cmd(self, args, cwd=None, input_text=None, check=True, extra_env=None):
+    def run_cmd(self, args, cwd=None, input_text=None, check=True, extra_env=None, detached=False):
+        process_kwargs = {}
+        if detached:
+            if os.name == "nt":
+                process_kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0)
+            else:
+                process_kwargs["start_new_session"] = True
         proc = subprocess.run(
             [str(a) for a in args],
             cwd=str(cwd) if cwd else None,
@@ -75,6 +82,7 @@ class GuardTestCase(unittest.TestCase):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             env=self.env(extra_env),
+            **process_kwargs
         )
         proc.stdout = proc.stdout.decode("utf-8", "replace") if proc.stdout is not None else ""
         proc.stderr = proc.stderr.decode("utf-8", "replace") if proc.stderr is not None else ""
@@ -245,8 +253,8 @@ class InterfaceUnitTests(GuardTestCase):
             updates=[],
             refs=["refs/heads/main"],
             tips=["a" * 40],
-            commit_count=1,
-            authors={"Bad User <bad@example.com>": 1},
+            commit_count=2,
+            authors={"Bad User <bad@example.com>": 1, "Laptop User <laptop@example.com>": 1},
             remote_name="origin",
             degraded_url_push=False,
             baseline_available=True,
@@ -266,25 +274,35 @@ class InterfaceUnitTests(GuardTestCase):
         self.assertTrue(changed)
         self.assertNotIn("bad@example.com", reason)
         self.assertNotIn("Bad User", reason)
-        blocked = adg.make_event(result, adg.Mechanism("author-drift-guard", "0.1.0"), "本次不推", reason, changed)
+        blocked = adg.make_event(
+            result,
+            adg.Mechanism("author-drift-guard", "0.1.0"),
+            "本次不推",
+            "确认 Laptop User <laptop@example.com> 与 Bad User <bad@example.com> 的来源",
+            False,
+        )
+        self.assertTrue(blocked["reason_sanitized"])
         self.assertFalse(blocked["commit_scope"]["tips_included"])
         self.assertNotIn("tips", blocked["commit_scope"])
         encoded = json.dumps(blocked, ensure_ascii=False)
         self.assertNotIn("bad@example.com", encoded)
         self.assertNotIn("Bad User", encoded)
+        self.assertNotIn("Laptop User", encoded)
+        self.assertNotIn("laptop@example.com", encoded)
         allowed = adg.make_event(result, adg.Mechanism("author-drift-guard", "0.1.0"), "放行并留痕", "确认", False)
         self.assertTrue(allowed["commit_scope"]["tips_included"])
         self.assertEqual(["a" * 40], allowed["commit_scope"]["tips"])
 
         required = {
             "schema", "version", "mechanism", "occurred_at", "remote", "refs", "commit_scope",
-            "finding_counts", "baseline_available", "disposition", "reason", "reason_sanitized", "confirmation_source",
+            "finding_counts", "baseline_available", "baseline_ambiguous", "disposition", "reason", "reason_sanitized", "confirmation_source",
         }
         self.assertEqual(required, set(allowed))
         self.assertEqual({"id", "version"}, set(allowed["mechanism"]))
         self.assertEqual({"outside_roster", "baseline_mismatch"}, set(allowed["finding_counts"]))
         self.assertRegex(allowed["occurred_at"], r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
         self.assertEqual("interactive-tty", allowed["confirmation_source"])
+        self.assertFalse(allowed["baseline_ambiguous"])
         self.assertEqual({"name": "origin"}, allowed["remote"])
         self.assertNotIn("url", json.dumps(allowed, ensure_ascii=False).lower())
         self.assertNotIn("example.com/", json.dumps(allowed, ensure_ascii=False).lower())
@@ -298,6 +316,8 @@ class InterfaceUnitTests(GuardTestCase):
                 self.output = []
             def write(self, value):
                 self.output.append(value)
+            def flush(self):
+                pass
             def readline(self):
                 return self.input.readline()
             def close(self):
@@ -321,23 +341,19 @@ class InterfaceUnitTests(GuardTestCase):
             notices=[],
             scan_warnings=[],
         )
-        fake = FakeTTY("4\n确认 Bad User <bad@example.com> 是误提交\n")
-        import io
-        panel_capture = io.StringIO()
+        fake = FakeTTY("4\n确认 Bad User <bad@example.com> 是误提交\ny\n")
         old = adg.open_tty
-        old_stderr = sys.stderr
         try:
             adg.open_tty = lambda: fake
-            sys.stderr = panel_capture
             disposition, reason, changed = adg.confirm_interactively(result)
         finally:
-            sys.stderr = old_stderr
             adg.open_tty = old
         self.assertEqual("本次不推", disposition)
         self.assertTrue(changed)
         self.assertNotIn("bad@example.com", reason)
         self.assertNotIn("Bad User", reason)
-        panel = panel_capture.getvalue()
+        self.assertTrue(any("将写入 event 的脱敏理由" in line for line in fake.output))
+        panel = "".join(fake.output)
         self.assertIn("Bad User <bad@example.com>", panel)
         self.assertIn("不要原样复制进 decision_log", panel)
         event = adg.make_event(result, adg.Mechanism("author-drift-guard", "0.1.0"), disposition, reason, changed)
@@ -374,6 +390,11 @@ class InterfaceUnitTests(GuardTestCase):
         self.assertNotIn("Bad User", encoded)
         self.assertNotIn("bad@example.com", encoded)
         self.assertTrue(event["reason_sanitized"])
+
+        self.write_config_mode(repo, entries=[("Laptop User", "laptop@example.com")])
+        configured = self.run_core_confirm(repo, self.scan_input(sha), "本次不推", "确认误操作")
+        self.assertEqual(0, configured.returncode, configured.stdout + configured.stderr)
+        self.assertIn("目标配置：docs/GIT_GOVERNANCE.md / 变更日志", configured.stderr)
 
         invalid = self.run_core_confirm(repo, self.scan_input(sha), "bad disposition", "确认")
         self.assertEqual(64, invalid.returncode)
@@ -537,7 +558,7 @@ class EndToEndScanTests(GuardTestCase):
             "two",
             author=("Other User", "other@example.com"),
         )
-        push = self.git(repo, "push", "origin", "main", check=False)
+        push = self.git(repo, "push", "origin", "main", check=False, detached=True)
         self.assertNotEqual(0, push.returncode)
         self.assertIn("无 tty", push.stderr)
         self.assertNotIn("BEGIN AUTHOR_DRIFT_GUARD_CONFIRMATION_EVENT", push.stderr)
@@ -817,7 +838,7 @@ class ExtendedEdgeTests(GuardTestCase):
             "main",
             author=("Other Two", "two@example.com"),
         )
-        input_text = self.scan_input(feature_sha, first, local_ref="refs/heads/feature", remote_ref="refs/heads/feature")
+        input_text = self.scan_input(feature_sha, local_ref="refs/heads/feature", remote_ref="refs/heads/feature")
         input_text += self.scan_input(main_sha, first)
         proc = self.run_core_scan(repo, input_text)
         payload = self.scan_json(proc)

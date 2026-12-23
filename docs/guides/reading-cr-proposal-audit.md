@@ -142,9 +142,9 @@
 4. **安装器先小修止血**：先修“乱删目录、覆盖别人 hook、卸载假成功”这些危险点；完整的 dispatcher/versioned installer 放进 [CR-0002](../changes/CR-0002-deployment-reliability.md)。
 5. **授权后来扩展了**：最初只准改文档；随后你明确授权 push 当前分支/开 PR、冻结接口并开始开发，但 merge、评论 issue、跨仓修改、force push 和重新安装 hook 仍未授权。
 6. **同日又修正身份模型**：`AGENTS.md` 名单只是旧式/迁移兼容，新版推荐机器可读 JSONL；不搞“本机自述身份”的额外检查层；工具不能证明物理设备，核心是当前 git config + 项目 roster + 上次推送 baseline。
-7. **CR-0001 细部语义已全部确认**：15 个细部决策点都选了推荐项 A；但具体 schema artifact 还要接口冻结评审，D4 baseline 精确粒度、D11 legacy policy 扩展也仍要等上游澄清，若冲突还要走变更控制。
+7. **CR-0001 细部语义已全部确认**：15 个细部决策点都选了推荐项 A；随后 v2 独立演进裁决又取代 D4、细化 D11/D13/D16（含 refs/tips 范围元数据与 `baseline_ambiguous` 必填字段）。现在不再等上游澄清，本地测试 + 用户复审就是本轮判定路径。
 
-注意：前五句只是高层路线；第六点是修正方向，第七点冻结 CR-0001 细部语义基线。后续[开发启动授权](../decisions/2026-12-22-development-authorization.md)已明确允许接口冻结和开始开发，但仍不能把该授权扩大成 merge、issue 操作、跨仓修改或完整 installer 重设计。
+注意：前五句只是高层路线；第六点是修正方向，第七点要结合[2026-12-22 v2 独立演进裁决](../decisions/2026-12-22-v2-independent-conformance-decisions.md)理解。后续[开发启动授权](../decisions/2026-12-22-development-authorization.md)已明确允许接口冻结和开始开发，但仍不能把该授权扩大成 merge、issue 操作、跨仓修改或完整 installer 重设计。
 
 ---
 
@@ -181,7 +181,7 @@
 | `mutation_policy` | 修改规则 / 谁能改 | 往白名单里加人/删人必须遵守什么流程 |
 | `legacy` / 兼容模式 | 旧版做法 | 没有新配置文件、继续读 `AGENTS.md` 里 `允许身份：` 行的老项目；这是迁移兼容，不是新项目的推荐写法 |
 | `opt-in` | 默认关闭，要自己主动打开才生效 | 某项目主动选择启用这套协议，或“可选打开某开关” |
-| `candidate conforming implementation` | 候选合规实现（还没拿到最终盖章） | 自己测完先叫“候选版”，等上游协议侧复核，别提前吹“已正式合规” |
+| `candidate conforming implementation` | 候选合规实现（还没完成最终人工复审） | 本项目当前指本地条款级证据已齐备、等待用户逐项复审；复审通过后可称 self-assessed conforming，不需要等上游盖章 |
 | 闭集（closed set） | 只允许从这几个固定选项里选，不能自造新词 | 例如处置结果只能是 4 个固定值之一，写别的就算错 |
 | 单一权威 / 第二权威 | 同一个规则只能有一个地方说了算 | 最怕 `AGENTS.md` 和 `author-drift-guard.json` 两边各写一套，改了这边忘了那边 |
 | 覆盖边界 | 明确说清“我能管什么、管不了什么” | 例如本机钩子拦不住 GitHub 网页端直接合并、`--no-verify` 或没装钩子的电脑 |
@@ -192,11 +192,11 @@
 
 | 术语 | 一句话白话 | 在这里指什么 |
 |---|---|---|
-| `baseline`（基线） | 上一次正常推送留下的“参考值” | 上次推送时用的是谁的身份；这次要是换人了，就算“漂移”；但首次推送、新 clone 或记录过期时就看不出来 |
+| `baseline`（基线） | 上一次本机推送留下的“参考值” | 只保留与上次 push 本地 reflog writer 匹配的新引入 commit author；cherry-pick/搬运来的 foreign author 不自动进 baseline。首次推送、新 clone 或记录过期时就看不出来 |
 | `roster`（名单/花名册） | 白名单 | 项目承认的合法作者列表（旧版/迁移兼容可写在 `AGENTS.md`，新版推荐写在 `identity-roster.jsonl`）；它不代表某台设备只能推其中哪一个身份 |
 | 物理设备绑定 | 证明“真的是这台电脑/这个人” | 本工具做不到；需要 commit signing、server-side 检查或平台权限机制 |
 | `reflog` / `update by push` | Git 本地记录的“历史动作日记” | 用来查本机上一次推送到底更新了什么（只在自己电脑上有，别人机器看不到） |
-| `tip` / `tip-author` | 某个分支最顶端最新那个提交（的作者） | 对比基线时看“分支最新提交是谁写的”，还是看“上次推的所有提交” |
+| `tip` / `tip-author` | 某个分支最顶端最新那个提交（的作者） | 旧 D4 曾用 tip 作者集合；最新 V2-B1a 不再使用该口径，而是重建引入作者并按 reflog writer 过滤 |
 | `deletion-only` | 这次推送只删远端分支，不上传任何新提交 | 规范说这种情况不该触发检查 |
 | `stale ref view` | 本地看到的“远端状态”已经过期了 | 你很久没 `git fetch`，本地不知道远端其实早就有了新提交 |
 | `push-by-URL/path` | 推送时没写远端昵称（如 `origin`），直接写了网址或本地路径 | 钩子很难直接找回对应的本地记录，需要降级处理 |
