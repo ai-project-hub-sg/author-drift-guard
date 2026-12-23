@@ -18,4 +18,9 @@
 - 安装：`install.ps1`（junction 挂载技能、`-Repo` 装钩子）；`install.sh` 等价。
 - 约定解析字段为 `约定：<允许任意贡献者推送|push 前必须统一作者|每次单独询问>`；`允许身份：` 每行一个。修改 SKILL.md 说明文本时勿改动此枚举措辞。
 
+## agent 操作纪律
+
+- 对 GitHub 做任何操作（开 issue/PR、评论、查 CI、merge）前，先读 [docs/guides/agent-github-operations.md](docs/guides/agent-github-operations.md)：目标身份确认、token 获取顺序与卫生、用前验证、最小 API 路径。
+- 把中文等非 ASCII 内容送过任何编码边界（生成脚本、写文件、调 API）前，先读 [docs/guides/cjk-encoding-discipline.md](docs/guides/cjk-encoding-discipline.md)：CJK 不内联、编码明确的运行时、写后回读校验。
+
 姊妹项目：`../ai-signature-guard`（防 AI 署名泄漏，同一套双层结构）。
