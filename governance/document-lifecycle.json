@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "live": [
+    "**/AGENTS*.md",
+    "README.md",
+    "docs/README.md",
+    "skill/**/*.md",
+    "docs/guides/**/*.md"
+  ],
+  "frozen_evidence": [
+    "docs/changes/**/*.md",
+    "docs/decisions/**/*.md",
+    "docs/audits/**/*.md",
+    "docs/proposals/**/*.md"
+  ],
+  "versioned_artifacts": [
+    "docs/interfaces/**/*.md",
+    "docs/conformance/**/*.md"
+  ]
+}
