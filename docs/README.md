@@ -8,6 +8,7 @@
 
 - 使用、安装、覆盖边界和机制概览：[仓库根 README](../README.md)。
 - author-drift-guard 的 agent 行为层：[author-drift-guard skill](../skill/author-drift-guard/SKILL.md)。
+- consumer 接入契约与 AGENTS 贡献者约束撰写指南（下游 opt-in、迁移、撰写/修改约束区时必读）：[consumer-adoption](../skill/author-drift-guard/references/consumer-adoption.md)。
 
 <a id="agent-operations"></a>
 ## Agent 操作纪律
