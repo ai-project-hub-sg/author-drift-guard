@@ -12,7 +12,7 @@
 
 结论【建议】：author-drift-guard 需要补一份**独立于 agents-md-authoring 的 consumer（接入本工具的下游项目）接入与 AGENTS 约束区撰写指南**。上游可以提供通用 AGENTS 写作契约，但 consumer 即使完全不知道上游，也必须能从本项目的 skill 中知道：贡献者身份约束该写什么、不该写什么、机器层如何解释、冲突时本项目怎样处理。
 
-阅读提示：本节约需 4 分钟，略超默认预算，因为独立指南、skill 触发面和上游 issue 关系需要同屏判断；只想决定实施形态时可直接看 D1（consumer 指南承载形态）。
+阅读提示：本节约需 4 分钟，略超默认预算，因为独立指南、skill 触发面和上游 issue 关系需要同屏判断；只想决定实施形态和规则强度时可直接看 D1（consumer 指南承载形态）与 D2（约束区撰写规则的规范强度）。
 
 最重要的发现：
 
@@ -24,6 +24,7 @@
 需要用户决定：
 
 - **D1（consumer 指南承载形态）**：推荐 A——在 `skill/author-drift-guard/references/consumer-adoption.md` 建立唯一详细权威，SKILL.md 增加触发与摘要入口，README/docs 地图链接到同一位置，并补静态测试。备选 B 只在 `docs/guides/` 写文档；备选 C 在 SKILL 与文档中复制完整指南。选项代价见 §3.1；未明确答复时默认不实施。
+- **D2（约束区撰写规则的规范强度）**：推荐 A——同时写机器强制 minimum（最低可机器执行要求）和本项目 safe-authoring baseline（安全撰写基线），但逐条标注哪些会 fail-closed、哪些只是撰写建议；备选 B 只写机器强制规则；备选 C 把 strict device-local（本机身份必须与当前 config 一致）的额外行为红线设为默认。选项代价见 §3.2；未明确答复时默认不实施。
 
 未明确授权实施时：只保留本 CR 草案，不实施本 CR、不因本 CR 修改其他文件、不进行任何远端操作。
 
@@ -80,14 +81,28 @@
 
 推荐 A 的关键不是把指南藏进 reference，而是让 SKILL.md 明确：凡涉及 consumer opt-in、初始化、迁移或编辑 AGENTS 贡献者身份约束，agent 必须先读随 skill 分发的 reference。reference 与 SKILL.md 同目录树分发，因此不依赖仓库外文档或上游 skill。
 
-### 3.2 产物布局
+### 3.2 D2（约束区撰写规则的规范强度）
+
+| 方案 | 好处 | 代价/风险 | 结论 |
+|---|---|---|---|
+| A. 机器强制 minimum + safe-authoring baseline 并分层标注 | 既能独立指导下游，又不会把撰写建议伪装成机器强制；最贴近用户“反复写错”的实际问题 | 需要每条规则标明强制载体，写作与测试稍复杂 | 推荐 |
+| B. 只写机器强制规则 | 最保守，最少越权 | 下游仍不知道推荐写法；“不写错”不等于“知道怎么写” | 不推荐 |
+| C. strict device-local 设为默认 | 与部分上游项目行为红线更一致 | 当前 hook 并未把“roster 内但不同于当前 config”单独作为硬错误；默认采用会夸大强制能力 | 拒绝为默认，可列为可选项目策略 |
+
+推荐 A 下，reference 必须逐条区分三类语义：
+
+1. **机器硬错误**：当前 core 会 fail-closed 的结构问题，例如约束区散文 email、roster 多权威、未声明 roster；
+2. **机器强制门禁**：当前 core 会阻断或要求确认的 drift/transition/结构状态，例如名单外作者、baseline 不一致、transition state；
+3. **撰写建议**：本项目为避免误写和治理漂移而推荐的 safe-authoring baseline，例如约束区不复制 acting identity 取值、不写机器文件位置；这些建议本身不全是当前 core 的结构硬错误，但必须明确标注为撰写层规则。
+
+### 3.3 产物布局
 
 建议实施产物：
 
 1. 新增 `skill/author-drift-guard/references/consumer-adoption.md`：详细 consumer 接入与约束区撰写唯一权威。
 2. 修改 `skill/author-drift-guard/SKILL.md`：
    - frontmatter description 增加 consumer opt-in、AGENTS 贡献者约束撰写/迁移等触发语义；
-   - 正文在“触发时机”后增加简短一节，列出三条不可违反的写作规则，并要求先读 reference；
+   - 正文在“触发时机”后增加简短一节，列出三条入口性写作规则，并要求先读 reference；
    - 不复制 reference 的完整模板和矩阵。
 3. 修改 `README.md`：在安装章节后说明 hook 安装只是强制层部署，完整 consumer opt-in 还需要 config/roster/decision_log/AGENTS 约束撰写，并链接同一 reference。
 4. 修改 `docs/README.md`：在文档地图中加入 consumer adoption reference 入口。
@@ -95,7 +110,7 @@
 
 不新增 `docs/guides/` 副本，避免同一指南出现第二权威。
 
-### 3.3 reference 必备内容
+### 3.4 reference 必备内容
 
 `consumer-adoption.md` 至少包含以下部分：
 
@@ -112,16 +127,16 @@
 | 行为红线 | AGENTS 约束区 | 同左 | 可比机器 minimum 更严格，但不得冒充机器已强制 |
 | 机制选举/变更理由/事件记录 | 项目 decision_log/GIT_GOVERNANCE | 同左 | config 只是机器指针，不取代治理决策 |
 
-#### B. 约束区写作硬规则
+#### B. 约束区撰写规则与强制载体
 
-至少包括：
+至少包括，并逐条标注强制载体：
 
-1. 不写 acting identity 的具体 `user.name`/`user.email` 取值；
-2. 不在约束区写机器文件位置，例如 `author-drift-guard.json` 或 roster JSONL 路径；可链接人类治理入口；
-3. contract v2 JSONL roster 模式下不写 `允许身份：` 行；
-4. 不声称 roster 等于设备绑定、作者认证或 server-side authorization；
-5. 若项目选择比 mechanism minimum 更严格的行为红线，必须写明这属于项目行为层窄化，不能让读者误以为当前 hook 已完整机器强制该额外语义；
-6. 修改约束区必须遵循 consumer 项目自己的 mutation/授权规则。
+1. 【撰写建议；若写成 email 形 token 则是机器硬错误】不写 acting identity 的具体 `user.name`/`user.email` 取值；
+2. 【撰写建议】不在约束区写机器文件位置，例如 `author-drift-guard.json` 或 roster JSONL 路径；可链接人类治理入口；
+3. 【机器硬错误】contract v2 JSONL roster 模式下不写 `允许身份：` 行；
+4. 【能力边界】不声称 roster 等于设备绑定、作者认证或 server-side authorization；
+5. 【能力边界】若项目选择比 mechanism minimum 更严格的行为红线，必须写明这属于项目行为层窄化，不能让读者误以为当前 hook 已完整机器强制该额外语义；
+6. 【撰写建议】修改约束区必须遵循 consumer 项目自己的 mutation/授权规则。
 
 #### C. contract v2 推荐约束片段
 
@@ -182,7 +197,7 @@ legacy fallback 下仍可使用精确三枚举，例如：
 - 行为层写“只能某设备/某身份”但没有任何额外机制：超出本工具能力边界，不得宣称已被 hook 强制；
 - 把 remote URL、仓库本地路径、身份细节写进 decision_log 事件：违反防回泄边界。
 
-### 3.4 多层级冲突的本实现解释
+### 3.5 多层级冲突的本实现解释
 
 reference 应明确：在上游 issue #72 有跨实现答案前，author-drift-guard consumer 至少按以下机器解释执行：
 
@@ -193,7 +208,7 @@ reference 应明确：在上游 issue #72 有跨实现答案前，author-drift-g
 5. 行为层约束可以比 mechanism minimum 更严格，但消费者必须知道哪部分由 hook 机器强制、哪部分只靠 agent/流程。机器不能证明物理设备、认证作者或 server-side authorization。
 6. 上游若未来给出跨实现权威层级裁决，本指南可按变更控制对齐；在此之前，consumer 不得把上游通用模板当作对本项目机器语义的替代解释。
 
-### 3.5 示例与扫描器自引用安全
+### 3.6 示例与扫描器自引用安全
 
 指南必须展示错误/正确片段，但本仓核心会把独立指令行形式的约束区标记当作真实标记，即使它们出现在 fenced code 中。实施时：
 
@@ -202,13 +217,13 @@ reference 应明确：在上游 issue #72 有跨实现答案前，author-drift-g
 - 如确需提及标记名，使用行内代码或拆分表述，不写成独立指令行；
 - 测试中断言 reference 不存在可被核心识别为约束区边界的独立指令行。
 
-### 3.6 测试设计
+### 3.7 测试设计
 
 建议新增或扩展测试覆盖：
 
 1. skill frontmatter description 同时包含 push 触发与 consumer/AGENTS 约束撰写触发语义；
 2. `skill/author-drift-guard/references/consumer-adoption.md` 存在，且 SKILL.md 明确要求 consumer 接入/约束撰写前阅读它；
-3. reference 包含必备短语：取值不复制、约束区不写机器文件位置、roster 不构成设备绑定、contract v2、legacy fallback、多权威、`ask_each_time`；
+3. reference 包含必备短语：取值不复制、约束区不写机器文件位置、roster 不构成设备绑定、contract v2、legacy fallback、多权威、`ask_each_time`，且存在“机器硬错误/机器强制门禁/撰写建议”的分层标注；
 4. 推荐 contract v2 片段不含 email 形 token、不包含 `允许身份：`、不包含 `author-drift-guard.json` 或 roster JSONL 路径；
 5. reference 不含可被核心识别的独立约束区 BEGIN/END 指令行；
 6. README 与 docs/README 均链接到同一 canonical reference，且不复制完整指南；
@@ -219,7 +234,7 @@ reference 应明确：在上游 issue #72 有跨实现答案前，author-drift-g
 | 风险 | 影响 | 缓解 |
 |---|---|---|
 | 本仓指南被误读为跨实现通用 authoring contract | 与上游未来裁决冲突 | 文中明确它是 author-drift-guard consumer contract；上游定案后走变更控制对齐 |
-| SKILL 摘要与 reference 漂移 | consumer 看到矛盾规则 | SKILL 只放三条硬规则和阅读入口，不复制模板/矩阵；测试检查入口与必备短语 |
+| SKILL 摘要与 reference 漂移 | consumer 看到矛盾规则 | SKILL 只放入口性规则和阅读入口，不复制模板/矩阵；测试检查入口与必备短语 |
 | strict device-local 写法被误以为 hook 已强制 | 安全声明夸大 | 指南单独标注 mechanism minimum 与额外行为红线的强制载体 |
 | 示例中的约束区标记被核心当真 | 本仓自身扫描/测试 fail-closed | 示例只放内部片段；测试断言无独立标记指令行 |
 | consumer 仍要求 installer 自动生成配置 | 指南落地成本仍在 | 本轮如实列为非目标；后续可另开 installer scaffold/doctor CR |
