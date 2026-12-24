@@ -190,6 +190,87 @@ class InterfaceArtifactTests(unittest.TestCase):
         result = markdown_lifecycle.check_steady(ROOT)
         self.assertEqual([], result.issues)
 
+    def test_consumer_adoption_guide_contract(self):
+        skill = read_text(ROOT / "skill" / "author-drift-guard" / "SKILL.md")
+        ref_path = ROOT / "skill" / "author-drift-guard" / "references" / "consumer-adoption.md"
+        self.assertTrue(ref_path.exists(), "consumer adoption reference must exist")
+        guide = read_text(ref_path)
+        readme = read_text(ROOT / "README.md")
+        docs_map = read_text(ROOT / "docs" / "README.md")
+
+        # CR-0007: frontmatter 同时覆盖 push 触发与 consumer/约束撰写触发
+        fm = re.search(r"\A---\n(.*?)\n---\n", skill, re.S)
+        self.assertIsNotNone(fm, "SKILL.md frontmatter missing")
+        desc = fm.group(1)
+        for token in ["git push", "consumer", "约束"]:
+            with self.subTest(description_token=token):
+                self.assertIn(token, desc)
+
+        # CR-0007: SKILL.md 路由到 reference 且不复制全文
+        self.assertIn("references/consumer-adoption.md", skill)
+        self.assertIn("必须先读", skill)
+
+        # CR-0007: 必备短语与分层标注
+        for phrase in [
+            "不复制取值",
+            "机器文件位置",
+            "不构成设备绑定",
+            "contract v2",
+            "legacy fallback",
+            "多权威",
+            "ask_each_time",
+            "机器硬错误",
+            "机器强制门禁",
+            "撰写建议",
+        ]:
+            with self.subTest(required_phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        # CR-0007: 多源头共存四部分
+        for phrase in ["不是跨实现撰写权威", "盘点", "decision_log", "让位"]:
+            with self.subTest(coexistence_phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        # CR-0007: 推荐片段不得含 email 形 token/roster 行/机器文件位置
+        frag_match = re.search(
+            r"<!-- recommended-fragment:begin -->(.*?)<!-- recommended-fragment:end -->",
+            guide,
+            re.S,
+        )
+        self.assertIsNotNone(frag_match, "recommended fragment anchors missing")
+        frag = frag_match.group(1)
+        self.assertIsNone(
+            re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", frag),
+            "recommended fragment must not contain email-shaped tokens",
+        )
+        self.assertNotIn("允许身份：", frag)
+        self.assertNotIn("author-drift-guard.json", frag)
+        self.assertNotIn(".jsonl", frag.lower())
+
+        # CR-0007: 指南不得包含可被核心识别为约束区边界的独立指令行
+        marker_re = re.compile(
+            r"^\s*(?:>\s*)*(?:<!--\s*)?CONSTRAINTS:(?:BEGIN|END)(?:\s*-->)?\s*$",
+            re.M,
+        )
+        self.assertIsNone(
+            marker_re.search(guide),
+            "guide must not contain standalone CONSTRAINTS marker lines",
+        )
+
+        # CR-0007: README 与 docs 地图链接同一 canonical reference，且不复制推荐片段
+        for doc_name, doc in [("README.md", readme), ("docs/README.md", docs_map)]:
+            with self.subTest(linked_doc=doc_name):
+                self.assertIn("skill/author-drift-guard/references/consumer-adoption.md", doc)
+        frag_policy_lines = [
+            line.strip().lstrip("> ")
+            for line in frag.splitlines()
+            if line.strip().startswith("> 约定：")
+        ]
+        self.assertTrue(frag_policy_lines, "recommended fragment should contain a 约定 line")
+        for doc_name, doc in [("README.md", readme), ("docs/README.md", docs_map), ("SKILL.md", skill)]:
+            with self.subTest(no_fragment_duplicate=doc_name):
+                self.assertNotIn(frag_policy_lines[0], doc)
+
     def test_documentation_map_entry_contract(self):
         sys.path.insert(0, str(ROOT / "tests"))
         import test_author_drift_guard as harness

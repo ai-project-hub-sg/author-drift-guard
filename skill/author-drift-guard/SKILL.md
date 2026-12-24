@@ -1,6 +1,6 @@
 ---
 name: author-drift-guard
-description: 在任何会向远端仓库推送提交的 git push 执行前拦截检查——不限 remote 名、不限分支/tag（push origin 任意分支、push 到其他 remote、-u、首次发布、强推、推 tag 均触发，绝非仅 push origin main）：优先调用同一 Python 核心扫描本次 push 新引入提交的 author，结合当前 git config、项目 roster 与 last-push baseline 判断漂移；发现名单外或 baseline 不一致作者时暂停 push，请用户在四条处置闭集中选择，并只把去身份化 confirmation event 按项目授权落入 decision_log。防止同一设备/项目中前后贡献者不同的提交在不知情下被推到远端。
+description: 两类场景必读。(1) 在任何会向远端仓库推送提交的 git push 执行前拦截检查——不限 remote 名、不限分支/tag（push origin 任意分支、push 到其他 remote、-u、首次发布、强推、推 tag 均触发，绝非仅 push origin main）：优先调用同一 Python 核心扫描本次 push 新引入提交的 author，结合当前 git config、项目 roster 与 last-push baseline 判断漂移；发现名单外或 baseline 不一致作者时暂停 push，请用户在四条处置闭集中选择，并只把去身份化 confirmation event 按项目授权落入 decision_log。(2) consumer 项目 opt-in/接入/迁移 author-drift-guard，或撰写、修改、审计 AGENTS 贡献者身份约束区（含多源头指导冲突盘点）时：先读 references/consumer-adoption.md 再动手。防止同一设备/项目中前后贡献者不同的提交在不知情下被推到远端；防止下游把身份取值写进约束区等结构硬错误写法。
 ---
 
 # 贡献者身份漂移守卫（Author Drift Guard）
@@ -17,6 +17,14 @@ description: 在任何会向远端仓库推送提交的 git push 执行前拦截
 - 替用户执行或指导用户执行 push
 
 不触发：`push --delete` / `push origin :<ref>`（只删远端 ref、不推提交，hook 层同样先退出）；`fetch` / `pull` / `commit` 等纯本地操作。
+
+## consumer 接入与约束区撰写
+
+push 拦截之外的第二类场景：consumer 项目首次 opt-in/接入/迁移本工具，或要撰写、修改、审计 AGENTS 贡献者身份约束区。此时必须先读 [references/consumer-adoption.md](references/consumer-adoption.md) 再动手——它是接入契约与撰写指南的唯一详细权威，本文不复制其内容。三条入口性规则：
+
+1. 约束区不写具体身份取值：散文中的 email 形 token 是机器硬错误，即使等于当前 config 也不豁免；
+2. contract v2 下 roster 不写进 AGENTS：`允许身份：` 行与声明的 roster 构成多权威硬错误；
+3. 多源头指导冲突不得静默任选或混合：先盘点本项目 opt-in 的全部治理来源，发现不一致暂停并询问用户。
 
 ## 核心模型
 

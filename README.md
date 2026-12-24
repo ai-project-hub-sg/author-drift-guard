@@ -91,6 +91,10 @@ installer 不覆盖未知第三方 `pre-push`：发现冲突默认拒绝并给�
 
 Slice H 时代的扁平安装（`pre-push` shim + `author_drift_guard.py` + `mechanism.json` 直接在 hooks 目录）重新运行 installer 会自动备份并迁移到新布局。
 
+## Consumer 接入与约束区撰写指南
+
+安装 hook 只是强制层部署，不等于完成 contract v2 consumer opt-in。完整接入还需要：机制选举与 repo-local 身份准备、`author-drift-guard.json` 配置、机器可读 roster、decision_log 指针，以及按正确形态撰写 AGENTS 贡献者身份约束区。这些步骤与撰写规则的唯一详细权威是 [skill/author-drift-guard/references/consumer-adoption.md](skill/author-drift-guard/references/consumer-adoption.md)，本文不复制其内容。下游不安装 agents-md-authoring 时也可仅凭该指南完成接入；同时 opt-in 多个治理项目时，该指南第 8 节给出多源头指导冲突的盘点与处置规则。
+
 ## legacy 约定语法（当前 `main` 行为）
 
 ```markdown
