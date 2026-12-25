@@ -75,6 +75,8 @@
 - 声明 JSONL roster 后，任何在 CONSTRAINTS 标记块或 legacy 身份块中被识别出的 AGENTS roster 行都是多权威硬错误；
 - 声明某一 legacy 文件后，只有该文件 legacy 身份块中的 roster 行有效，其他 AGENTS 文件中被识别出的 roster 行是多权威硬错误；普通正文中的示例性 `允许身份：` 文本不扫描、不纳入 roster。
 
+legacy 身份块没有显式 END 标记；机器解析边界为下一个加粗约束策略标题、CONSTRAINTS 标记或 Markdown 块结束处。`修改约定请直接编辑本行` 是块内内容而不是结束边界。legacy fallback 中身份块内无法精确匹配三枚举的 `约定：` 行只产生显式 warning，不被静默当作有效 policy；其他策略块（如 AI 署名、远端传输）的 `约定：` 行不参与身份 policy 解析。
+
 ### 5.2 `decision_log`
 
 只允许两键，且均必填：

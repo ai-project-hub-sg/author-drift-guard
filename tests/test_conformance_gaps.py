@@ -443,6 +443,114 @@ class ConformanceGapTests(GuardTestCase):
         scan = adg.scan_identity_file(repo, "AGENTS.md")
         self.assertTrue(scan.email_violations)
 
+    def test_legacy_identity_block_does_not_include_next_policy_after_modify_line(self):
+        repo = self.init_repo()
+        write(
+            repo / "AGENTS.md",
+            "> ⚠️ **贡献者身份约定**（Author Identity Policy）\n"
+            "> 约定：每次单独询问\n"
+            "> 修改约定请直接编辑本行。\n"
+            ">\n"
+            "> ⚠️ **远端传输约定**（Remote Transport Policy）\n"
+            "> 示例联系 someone <someone@example.com>\n",
+        )
+
+        scan = adg.scan_identity_file(repo, "AGENTS.md")
+
+        self.assertEqual(["ask_each_time"], scan.policies)
+        self.assertEqual([], scan.email_violations)
+
+    def test_legacy_identity_block_scope_stops_at_next_policy_heading(self):
+        repo = self.init_repo()
+        write(
+            repo / "AGENTS.md",
+            "> ⚠️ **贡献者身份约定**（Author Identity Policy）\n"
+            "> 约定：每次单独询问\n"
+            ">\n"
+            "> ⚠️ **AI 署名约定**（AI Signature Policy）\n"
+            "> 示例署名 someone <someone@example.com>\n",
+        )
+
+        scan = adg.scan_identity_file(repo, "AGENTS.md")
+
+        self.assertEqual(["ask_each_time"], scan.policies)
+        self.assertEqual([], scan.email_violations)
+
+    def test_marked_constraints_ai_signature_policy_is_not_identity_policy(self):
+        repo = self.init_repo()
+        write(
+            repo / "AGENTS.md",
+            "<!-- CONSTRAINTS:BEGIN -->\n"
+            "> ⚠️ **AI 署名约定**（AI Signature Policy）\n"
+            "> 约定：每次单独询问\n"
+            "> 修改约定请直接编辑本行。\n"
+            ">\n"
+            "> ⚠️ **贡献者身份约定**（Author Identity Policy）\n"
+            "> 约定：每次单独询问\n"
+            "> 修改约定请直接编辑本行。\n"
+            "<!-- CONSTRAINTS:END -->\n",
+        )
+
+        scan = adg.scan_identity_file(repo, "AGENTS.md")
+
+        self.assertEqual(["ask_each_time"], scan.policies)
+        self.assertEqual([], scan.policy_warnings)
+
+    def test_marked_constraints_other_policy_exact_enum_does_not_mask_bad_identity_policy(self):
+        repo = self.init_repo()
+        write(
+            repo / "AGENTS.md",
+            "<!-- CONSTRAINTS:BEGIN -->\n"
+            "> ⚠️ **AI 署名约定**（AI Signature Policy）\n"
+            "> 约定：每次单独询问\n"
+            "> 修改约定请直接编辑本行。\n"
+            ">\n"
+            "> ⚠️ **贡献者身份约定**（Author Identity Policy）\n"
+            "> 约定：本地提交身份机制为 repo-local git config\n"
+            "> 修改约定请直接编辑本行。\n"
+            "<!-- CONSTRAINTS:END -->\n",
+        )
+
+        scan = adg.scan_identity_file(repo, "AGENTS.md")
+
+        self.assertEqual([], scan.policies)
+        self.assertEqual(1, len(scan.policy_warnings))
+        self.assertIn("legacy policy 行无法精确解析", scan.policy_warnings[0])
+
+    def test_legacy_roster_line_after_modify_line_remains_in_identity_block(self):
+        repo = self.init_repo()
+        write(
+            repo / "AGENTS.md",
+            "> ⚠️ **贡献者身份约定**（Author Identity Policy）\n"
+            "> 约定：每次单独询问\n"
+            "> 修改约定请直接编辑本行。\n"
+            "> 允许身份：Desktop User <desktop@example.com>\n",
+        )
+
+        scan = adg.scan_identity_file(repo, "AGENTS.md")
+
+        self.assertEqual(["ask_each_time"], scan.policies)
+        self.assertIn("Desktop User <desktop@example.com>", scan.roster_full)
+
+    def test_unparsed_legacy_policy_line_produces_explicit_warning(self):
+        repo = self.init_repo()
+        self.git(repo, "remote", "add", "origin", (self.tmp / "legacy-policy-warning-remote.git").as_posix())
+        write(
+            repo / "AGENTS.md",
+            "> ⚠️ **贡献者身份约定**（Author Identity Policy）\n"
+            "> 约定：每次单独询问（旧写法）\n",
+        )
+        self.git(repo, "add", "AGENTS.md")
+        sha = self.commit_file(repo, "f.txt", "one\n", "one")
+
+        proc = self.run_core_scan(repo, self.scan_input(sha))
+
+        payload = self.scan_json(proc)
+        self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
+        notices = "\n".join(payload["notices"])
+        self.assertIn("legacy policy 行无法精确解析", notices)
+        self.assertIn("AGENTS.md", notices)
+
     def test_config_and_jsonl_error_matrix(self):
         repo = self.init_repo()
 
