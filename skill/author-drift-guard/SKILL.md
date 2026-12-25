@@ -60,13 +60,15 @@ push 拦截之外的第二类场景：consumer 项目首次 opt-in/接入/迁移
 没有 `author-drift-guard.json` 时：
 
 - 解析根 `AGENTS.md` / `AGENTS.override.md` 与 nested tracked AGENTS 文件中的 legacy 身份约定块；nested 文件只参与 roster/email hygiene，项目级 policy 只由根文件决定，根 override 仍优先于根 base；
+- legacy 身份块没有显式 END 标记；解析边界为下一个加粗约束策略标题、CONSTRAINTS 标记或 Markdown 块结束处，避免把相邻 AI 署名/远端传输等策略块误并入身份块；
 - 三枚举仍是 `允许任意贡献者推送` / `push 前必须统一作者` / `每次单独询问`；前两者映射到 non-conforming migration modes，只有 `每次单独询问` 对应 conforming `ask_each_time`；
+- legacy 身份块中的 `约定：` 行若不能精确匹配三枚举，会在 scan/check notices 中输出非阻断显式 warning；无有效唯一 policy 时仍按 `ask_each_time` 兜底；
 - 每次 push 输出简短、非阻断迁移提示；
 - legacy fallback 不是完整 contract v2 配置模式，不得把它包装成完整 conformance。
 
 ## 约束区扫描边界
 
-核心会扫描所有 tracked worktree 文件中的 `CONSTRAINTS:BEGIN/END` 标记块；普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫。无标记 legacy 身份块只按 AGENTS* 兼容路径扫描。标记行必须是独立指令行（可选 Markdown `>` 引用前缀）：裸 `CONSTRAINTS:BEGIN` / `CONSTRAINTS:END` 或完整 HTML 注释 `<!-- CONSTRAINTS:BEGIN -->` / `<!-- CONSTRAINTS:END -->`。行内提及、代码字符串中的转义示例不算标记；形似但无法完整解析的指令行 fail-closed。独立指令行即使出现在文档示例或 fenced code 中也会被当作标记，示例应避免写成独立指令行。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时必须 fail-closed，不得静默跳过。
+核心会扫描所有 tracked worktree 文件中的 `CONSTRAINTS:BEGIN/END` 标记块；普通文档正文、untracked 普通文档和非 AGENTS 的无标记 legacy 块不扫。无标记 legacy 身份块只按 AGENTS* 兼容路径扫描，且块范围在下一个加粗约束策略标题、CONSTRAINTS 标记或 Markdown 块结束处停止。标记行必须是独立指令行（可选 Markdown `>` 引用前缀）：裸 `CONSTRAINTS:BEGIN` / `CONSTRAINTS:END` 或完整 HTML 注释 `<!-- CONSTRAINTS:BEGIN -->` / `<!-- CONSTRAINTS:END -->`。行内提及、代码字符串中的转义示例不算标记；形似但无法完整解析的指令行 fail-closed。独立指令行即使出现在文档示例或 fenced code 中也会被当作标记，示例应避免写成独立指令行。标记文件不可读、非 UTF-8、二进制、是 symlink 或 realpath 跳出 worktree 时必须 fail-closed，不得静默跳过。
 
 ## 扫描方式：必须调用核心 CLI
 

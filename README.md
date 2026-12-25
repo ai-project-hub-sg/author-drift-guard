@@ -134,3 +134,7 @@ export GIT_COMMITTER_NAME="name" GIT_COMMITTER_EMAIL="a@b.com"
 ```
 
 已推过远端的需要 `--force`（先确认无协作者基于旧历史）。
+
+## 许可证
+
+本项目采用 **LGPL-2.1-only**。许可证全文见 [LICENSE](LICENSE)；选择证据与“固定 2.1、不自动授权未来版本”的决策记录见 [docs/decisions/2026-12-25-license-selection.md](docs/decisions/2026-12-25-license-selection.md)。要点：原样复制须保留版权与许可声明；修改后的衍生版本须以 LGPL-2.1 发布。

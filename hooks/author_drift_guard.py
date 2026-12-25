@@ -407,6 +407,7 @@ class FileScan:
     exists: bool
     marker_errors: List[str] = field(default_factory=list)
     policies: List[str] = field(default_factory=list)
+    policy_warnings: List[str] = field(default_factory=list)
     roster_full: Set[str] = field(default_factory=set)
     roster_email_only: Set[str] = field(default_factory=set)
     roster_line_count: int = 0
@@ -444,6 +445,53 @@ def malformed_constraint_marker(line: str) -> bool:
     )
 
 
+def is_constraint_policy_heading(line: str) -> bool:
+    """判断块引用行是否像新的约束策略标题。
+
+    legacy 身份块没有显式 END 标记；为避免把后续 AI 署名/远端传输等相邻
+    策略块误并入身份块，遇到新的 Markdown 加粗“约定/Policy”标题即结束。
+    """
+    content = strip_markdown_quote(line).strip()
+    if "**" not in content:
+        return False
+    return "约定" in content or "Policy" in content
+
+
+def is_identity_policy_heading(line: str) -> bool:
+    content = strip_markdown_quote(line)
+    return "贡献者身份约定" in content or "Author Identity Policy" in content
+
+
+def legacy_identity_block_lines(lines: List[str], start: int) -> List[Tuple[int, str]]:
+    """返回从 start 处身份标题开始的 legacy 身份块行（0-based start）。
+
+    兼容旧模板没有显式结束标记。块范围采用保守边界：在下一个约束策略
+    标题、CONSTRAINTS 标记或 Markdown 块结束处停止。`修改约定请直接编辑本行`
+    是块内内容而不是结束边界，因此其后的 legacy roster 行仍属于同一身份块。
+    """
+    quoted = lines[start].lstrip().startswith(">")
+    block = [(start + 1, lines[start])]
+    j = start + 1
+    while j < len(lines):
+        if is_constraint_policy_heading(lines[j]) or constraint_marker_kind(lines[j]):
+            break
+        if quoted and not lines[j].lstrip().startswith(">"):
+            break
+        if not quoted and not lines[j].strip():
+            break
+        block.append((j + 1, lines[j]))
+        j += 1
+    return block
+
+
+def identity_policy_scope_line_numbers(lines: List[str]) -> Set[int]:
+    scope = set()
+    for idx, line in enumerate(lines):
+        if is_identity_policy_heading(line):
+            scope.update(lineno for lineno, _block_line in legacy_identity_block_lines(lines, idx))
+    return scope
+
+
 def constraint_regions(lines: List[str], relpath: str, include_legacy_blocks: bool = True) -> Tuple[List[Tuple[int, str]], List[str], bool]:
     errors = []
     constraint_lines = []
@@ -470,17 +518,9 @@ def constraint_regions(lines: List[str], relpath: str, include_legacy_blocks: bo
 
     legacy_lines = []
     for idx, line in enumerate(lines if include_legacy_blocks else []):
-        if "贡献者身份约定" not in line and "Author Identity Policy" not in line:
+        if not is_identity_policy_heading(line):
             continue
-        start = idx
-        block_lines = []
-        # Include the heading line itself, then contiguous blockquote lines.
-        block_lines.append((start + 1, lines[start]))
-        j = idx + 1
-        while j < len(lines) and lines[j].lstrip().startswith(">"):
-            block_lines.append((j + 1, lines[j]))
-            j += 1
-        legacy_lines.extend(block_lines)
+        legacy_lines.extend(legacy_identity_block_lines(lines, idx))
 
     regions = []
     seen = set()
@@ -528,13 +568,18 @@ def scan_identity_file(root: Path, relpath: str, include_legacy_blocks: bool = T
     regions, marker_errors, _ = constraint_regions(lines, relpath, include_legacy_blocks=include_legacy_blocks)
     result.marker_errors.extend(marker_errors)
     region_line_numbers = {lineno for lineno, _ in regions}
+    identity_scope_lines = identity_policy_scope_line_numbers(lines) & region_line_numbers
 
     for lineno, raw_line in regions:
         content = unquote_line(raw_line).strip()
-        if parse_legacy_policy and "约定：" in content:
+        if parse_legacy_policy and lineno in identity_scope_lines and "约定：" in content:
             after = strip_legacy_comment(content.split("约定：", 1)[1])
             if after in LEGACY_POLICIES:
                 result.policies.append(LEGACY_POLICIES[after])
+            else:
+                result.policy_warnings.append(
+                    "%s:%d legacy policy 行无法精确解析，按未识别处理" % (relpath, lineno)
+                )
         if "允许身份：" in content:
             result.roster_line_count += 1
             value = content.split("允许身份：", 1)[1]
@@ -720,6 +765,8 @@ def load_roster_and_validate(root: Path, config: ToolConfig) -> Tuple[Roster, Li
             config.policy = base.policies[0]
         else:
             config.policy = "ask_each_time"
+        for scan in scans.values():
+            notices.extend(scan.policy_warnings)
         total_outside = sum(scan.outside_roster_lines for scan in scans.values())
         if total_outside:
             notices.append("提示：检测到约束区/legacy 块外的 `允许身份：` 行；legacy 模式不会把它纳入 roster。")

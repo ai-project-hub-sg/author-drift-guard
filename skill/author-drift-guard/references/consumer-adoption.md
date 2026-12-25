@@ -70,7 +70,7 @@
 > 约定：每次单独询问
 ```
 
-三个枚举值：`允许任意贡献者推送` / `push 前必须统一作者` / `每次单独询问`。只有 `每次单独询问` 对应 conforming `ask_each_time`；前两者映射到 legacy/non-conforming migration modes，不得包装成 conforming 选择。改写措辞（如“本地提交使用某某身份”）不匹配任何枚举，会静默落回默认行为——这是最常见的 legacy 误写。
+三个枚举值：`允许任意贡献者推送` / `push 前必须统一作者` / `每次单独询问`。只有 `每次单独询问` 对应 conforming `ask_each_time`；前两者映射到 legacy/non-conforming migration modes，不得包装成 conforming 选择。改写措辞（如“本地提交使用某某身份”）不匹配任何枚举时，legacy fallback 会输出显式 warning，并在无有效唯一身份 policy 时按 `ask_each_time` 兜底；warning 非阻断，但不得长期忽略。AI 署名、远端传输等其他策略块中的 `约定：` 行不参与身份 policy 解析。
 
 legacy roster 如需使用，写完整身份行：
 
@@ -111,7 +111,7 @@ legacy roster 如需使用，写完整身份行：
 | nested AGENTS 写项目级 policy | legacy 中不构成项目级权威（只有根文件决定）；config 模式中更不是策略来源 |
 | 约束区写“只能某设备/某身份”但无额外机制 | 不是机器错误，但超出本工具能力边界——不得宣称已被 hook 强制 |
 | 把 remote URL、仓库本地路径、身份细节写进 decision_log 确认事件 | 违反防回泄边界；事件必须去身份化 |
-| 改写三枚举措辞（如“本地提交使用某身份”） | legacy 解析不匹配任何枚举，静默落回默认；若含 email 同时构成 email hygiene 硬错误 |
+| 改写三枚举措辞（如“本地提交使用某身份”） | legacy 解析不匹配任何枚举，输出显式 warning；无有效唯一身份 policy 时按 `ask_each_time` 兜底。若含 email 同时构成 email hygiene 硬错误 |
 
 约束区标记本身的形式规则：标记行必须是独立指令行（可选 Markdown `>` 引用前缀）；行内提及不算标记；独立指令行即使出现在文档示例或 fenced code 中也会被当作真实标记。本文因此刻意不展示标记行，只展示约束区内部 blockquote 片段。
 
